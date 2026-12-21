@@ -19,9 +19,11 @@ interface RecordingState {
   lastErrors?: string[];
 }
 
+const PROD_API_URL = 'https://ext-u03f.onrender.com/api/v1';
+
 const DEFAULT_STATE: RecordingState = {
   state: 'idle',
-  apiUrl: 'https://ext-u03f.onrender.com/api/v1',
+  apiUrl: PROD_API_URL,
   accessToken: null,
   organizationId: null,
   projectId: null,
@@ -38,7 +40,12 @@ const DEFAULT_STATE: RecordingState = {
 
 async function getState(): Promise<RecordingState> {
   const res = await chrome.storage.local.get('reproState');
-  return { ...DEFAULT_STATE, ...(res.reproState || {}) };
+  const merged: RecordingState = { ...DEFAULT_STATE, ...(res.reproState || {}) };
+  if (!merged.apiUrl || merged.apiUrl.startsWith('http://localhost:5143')) {
+    merged.apiUrl = PROD_API_URL;
+    await saveState(merged);
+  }
+  return merged;
 }
 
 async function saveState(s: RecordingState) {
@@ -699,6 +706,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
     if (msg.type === 'REPRO_SIGN_OUT') {
       s.state = 'idle';
+      s.apiUrl = PROD_API_URL;
       s.accessToken = null;
       s.sessionId = null;
       await saveState(s);
