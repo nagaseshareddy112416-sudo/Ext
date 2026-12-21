@@ -16,8 +16,8 @@ import { environment } from '../../environments/environment';
     <aside class="sidebar" [class.collapsed]="collapsed" [class.mobile-open]="mobileOpen">
       <div class="sb-brand">
         <a routerLink="/dashboard" class="brand-link" (click)="mobileClose.emit()">
-          <div class="logo-mark">R</div>
-          <span class="brand-name" *ngIf="!collapsed">REPRODUCE</span>
+          <div class="logo-mark">K</div>
+          <span class="brand-name" *ngIf="!collapsed">KINETIXQA</span>
         </a>
         <button type="button" class="collapse-btn" (click)="toggleCollapse.emit()" [title]="collapsed ? 'Expand sidebar' : 'Collapse sidebar'">
           {{ collapsed ? '»' : '«' }}

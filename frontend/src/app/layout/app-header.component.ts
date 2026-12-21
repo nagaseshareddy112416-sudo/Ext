@@ -98,7 +98,7 @@ export class AppHeaderComponent {
   @ViewChild('searchBox') searchBox?: ElementRef<HTMLInputElement>;
 
   globalSearch = '';
-  breadcrumbs: BreadcrumbItem[] = [{ label: 'Reproduce', route: '/dashboard' }, { label: 'Overview' }];
+  breadcrumbs: BreadcrumbItem[] = [{ label: 'KinetixQA', route: '/dashboard' }, { label: 'Overview' }];
 
   constructor() {
     this.updateBreadcrumbs(this.router.url);
@@ -136,7 +136,7 @@ export class AppHeaderComponent {
       notifications: 'Alerts',
       settings: 'Settings'
     };
-    const items: BreadcrumbItem[] = [{ label: 'Reproduce', route: '/dashboard' }];
+    const items: BreadcrumbItem[] = [{ label: 'KinetixQA', route: '/dashboard' }];
     if (parts.length > 0) {
       items.push({ label: map[parts[0]] || parts[0], route: '/' + parts[0] });
     }

@@ -13,8 +13,8 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
     <div class="auth-page">
       <div class="auth-topbar">
         <div class="brand-row">
-          <div class="logo-mark">R</div>
-          <span class="brand-txt">REPRODUCE</span>
+          <div class="logo-mark">K</div>
+          <span class="brand-txt">KINETIXQA</span>
         </div>
         <app-theme-switcher></app-theme-switcher>
       </div>
@@ -23,7 +23,7 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
         <div class="auth-card card">
           <div class="auth-head">
             <div class="eyebrow">Workspace Onboarding</div>
-            <h1>Create your Reproduce workspace</h1>
+            <h1>Create your KinetixQA workspace</h1>
             <p class="subtitle">Set up your organization, projects, and QA team</p>
           </div>
 

@@ -13,8 +13,8 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
     <div class="auth-page">
       <div class="auth-topbar">
         <div class="brand-row">
-          <div class="logo-mark">R</div>
-          <span class="brand-txt">REPRODUCE</span>
+          <div class="logo-mark">K</div>
+          <span class="brand-txt">KINETIXQA</span>
         </div>
         <app-theme-switcher></app-theme-switcher>
       </div>
@@ -23,7 +23,7 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
         <div class="auth-card card">
           <div class="auth-head">
             <div class="eyebrow">Developer &amp; QA Intelligence</div>
-            <h1>Sign in to Reproduce</h1>
+            <h1>Sign in to KinetixQA</h1>
             <p class="subtitle">Bug recording, deterministic replay, and field testing studio</p>
           </div>
 
@@ -41,7 +41,7 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
             </button>
           </form>
 
-          <p class="foot">New to Reproduce? <a routerLink="/register">Create workspace</a></p>
+          <p class="foot">New to KinetixQA? <a routerLink="/register">Create workspace</a></p>
         </div>
       </div>
     </div>

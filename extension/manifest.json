@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Reproduce — Bug Recorder & QA Assistant",
+  "name": "KinetixQA — Live Session & Input Tester",
   "version": "1.0.0",
   "description": "Record reproducible bug sessions, capture console & network evidence, auto-generate bug reports, and run edge-case checks.",
   "permissions": [
@@ -25,7 +25,7 @@
   ],
   "action": {
     "default_popup": "ui/popup.html",
-    "default_title": "Reproduce QA Recorder"
+    "default_title": "KinetixQA — Live Session & Input Tester"
   },
   "side_panel": {
     "default_path": "ui/sidepanel.html"
