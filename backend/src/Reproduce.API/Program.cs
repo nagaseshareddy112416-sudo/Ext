@@ -202,6 +202,26 @@ using (var scope = app.Services.CreateScope())
                 ""CreatedAt"" timestamp with time zone NOT NULL,
                 ""UpdatedAt"" timestamp with time zone NOT NULL
             );
+
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS ""IsSuperAdmin"" boolean NOT NULL DEFAULT false;
+            ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""Status"" integer NOT NULL DEFAULT 2;
+            ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""RejectionReason"" text NULL;
+            ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""ApprovedAt"" timestamp with time zone NULL;
+            ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""ApprovedByUserId"" uuid NULL;
+
+            CREATE TABLE IF NOT EXISTS project_members (
+                ""Id"" uuid PRIMARY KEY,
+                ""OrganizationId"" uuid NOT NULL,
+                ""ProjectId"" uuid NOT NULL REFERENCES projects(""Id"") ON DELETE CASCADE,
+                ""UserId"" uuid NOT NULL REFERENCES users(""Id"") ON DELETE CASCADE,
+                ""AssignedRole"" integer NOT NULL DEFAULT 4,
+                ""AssignedByUserId"" uuid NULL,
+                ""CreatedAt"" timestamp with time zone NOT NULL,
+                ""UpdatedAt"" timestamp with time zone NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ix_project_members_project_user ON project_members(""ProjectId"", ""UserId"");
+
+            UPDATE users SET ""IsSuperAdmin"" = true WHERE lower(""Email"") = 'admin@gmail.com' AND ""IsSuperAdmin"" = false;
         ");
     }
 }

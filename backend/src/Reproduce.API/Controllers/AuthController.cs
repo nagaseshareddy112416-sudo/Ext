@@ -52,11 +52,13 @@ public class AuthController : ControllerBase
         _db.UserPreferences.Add(pref);
 
         var orgSummaries = new List<OrganizationSummaryDto>();
+        Organization? createdOrg = null;
         if (!string.IsNullOrWhiteSpace(req.OrganizationName))
         {
             var orgName = req.OrganizationName.Trim();
             var slug = GenerateSlug(orgName);
-            var org = new Organization { Name = orgName, Slug = slug };
+            var org = new Organization { Name = orgName, Slug = slug, Status = OrganizationStatus.PendingApproval };
+            createdOrg = org;
             var member = new OrganizationMember
             {
                 Organization = org,
@@ -91,7 +93,7 @@ public class AuthController : ControllerBase
             _db.OrganizationMembers.Add(member);
             _db.Projects.Add(defaultProject);
             _db.Environments.Add(stagingEnv);
-            orgSummaries.Add(new OrganizationSummaryDto(org.Id, org.Name, org.Slug, OrganizationRole.Owner, org.PlanTier));
+            orgSummaries.Add(new OrganizationSummaryDto(org.Id, org.Name, org.Slug, OrganizationRole.Owner, org.PlanTier, org.Status, org.RejectionReason));
         }
 
         var refreshToken = _jwt.GenerateRefreshToken();
@@ -105,6 +107,31 @@ public class AuthController : ControllerBase
         });
 
         await _db.SaveChangesAsync(ct);
+
+        if (createdOrg is not null)
+        {
+            var superAdminIds = await _db.Users.AsNoTracking()
+                .Where(u => u.IsSuperAdmin && u.IsActive)
+                .Select(u => u.Id)
+                .ToListAsync(ct);
+            foreach (var adminId in superAdminIds)
+            {
+                _db.Notifications.Add(new Notification
+                {
+                    OrganizationId = createdOrg.Id,
+                    RecipientUserId = adminId,
+                    ActorUserId = user.Id,
+                    Type = NotificationType.OrganizationRegistration,
+                    Title = "New Organization Pending Approval",
+                    Message = $"{createdOrg.Name} registered by {user.FullName} ({user.Email}) is awaiting approval.",
+                    EntityType = "Organization",
+                    EntityId = createdOrg.Id,
+                    ActionUrl = "/super-admin"
+                });
+            }
+            if (superAdminIds.Count > 0) await _db.SaveChangesAsync(ct);
+        }
+
         var (accessToken, expiresAt) = _jwt.GenerateAccessToken(user, orgSummaries.FirstOrDefault()?.Id);
 
         return Ok(ApiResponse<AuthResponse>.Ok(new AuthResponse(
@@ -112,7 +139,9 @@ public class AuthController : ControllerBase
             refreshToken,
             expiresAt,
             MapProfile(user, pref),
-            orgSummaries), "Registration successful."));
+            orgSummaries), createdOrg is not null
+                ? "Registration submitted. Your organization is pending Super Admin approval."
+                : "Registration successful."));
     }
 
     [HttpPost("login")]
@@ -130,9 +159,7 @@ public class AuthController : ControllerBase
             return Unauthorized(ApiResponse<AuthResponse>.Fail("Invalid email or password."));
 
         user.LastLoginAt = DateTime.UtcNow;
-        var orgs = user.Memberships
-            .Select(m => new OrganizationSummaryDto(m.OrganizationId, m.Organization.Name, m.Organization.Slug, m.Role, m.Organization.PlanTier))
-            .ToList();
+        var orgs = await GetUserOrganizationsAsync(user, ct);
 
         var activeOrgId = user.Preference?.DefaultOrganizationId ?? orgs.FirstOrDefault()?.Id;
         var refreshToken = _jwt.GenerateRefreshToken();
@@ -183,9 +210,7 @@ public class AuthController : ControllerBase
 
         await _db.SaveChangesAsync(ct);
 
-        var orgs = tokenEntity.User.Memberships
-            .Select(m => new OrganizationSummaryDto(m.OrganizationId, m.Organization.Name, m.Organization.Slug, m.Role, m.Organization.PlanTier))
-            .ToList();
+        var orgs = await GetUserOrganizationsAsync(tokenEntity.User, ct);
         var (accessToken, expiresAt) = _jwt.GenerateAccessToken(tokenEntity.User, tokenEntity.User.Preference?.DefaultOrganizationId ?? orgs.FirstOrDefault()?.Id);
 
         return Ok(ApiResponse<AuthResponse>.Ok(new AuthResponse(
@@ -270,9 +295,7 @@ public class AuthController : ControllerBase
 
         if (user is null) return NotFound(ApiResponse<object>.Fail("User not found."));
 
-        var orgs = user.Memberships
-            .Select(m => new OrganizationSummaryDto(m.OrganizationId, m.Organization.Name, m.Organization.Slug, m.Role, m.Organization.PlanTier))
-            .ToList();
+        var orgs = await GetUserOrganizationsAsync(user, ct);
 
         return Ok(ApiResponse<object>.Ok(new { user = MapProfile(user, user.Preference), organizations = orgs }));
     }
@@ -328,9 +351,24 @@ public class AuthController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { revoked = true }));
     }
 
+    private async Task<List<OrganizationSummaryDto>> GetUserOrganizationsAsync(User user, CancellationToken ct)
+    {
+        if (user.IsSuperAdmin)
+        {
+            return await _db.Organizations.AsNoTracking()
+                .OrderBy(o => o.Name)
+                .Select(o => new OrganizationSummaryDto(o.Id, o.Name, o.Slug, OrganizationRole.Owner, o.PlanTier, o.Status, o.RejectionReason))
+                .ToListAsync(ct);
+        }
+
+        return user.Memberships
+            .Select(m => new OrganizationSummaryDto(m.OrganizationId, m.Organization.Name, m.Organization.Slug, m.Role, m.Organization.PlanTier, m.Organization.Status, m.Organization.RejectionReason))
+            .ToList();
+    }
+
     private static UserProfileDto MapProfile(User u, UserPreference? p) => new(
         u.Id, u.Email, u.FullName, u.JobTitle, u.AvatarUrl, u.EmailVerified,
-        p?.Theme ?? "dark", p?.DefaultOrganizationId, p?.DefaultProjectId);
+        p?.Theme ?? "dark", p?.DefaultOrganizationId, p?.DefaultProjectId, u.IsSuperAdmin);
 
     private static string GenerateSlug(string name)
     {

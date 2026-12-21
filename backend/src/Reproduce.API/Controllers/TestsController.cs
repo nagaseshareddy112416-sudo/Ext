@@ -47,8 +47,17 @@ public class TestsController : ControllerBase
         CancellationToken ct)
     {
         var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
+        var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
         var query = _db.TestSuites.AsNoTracking().Where(s => s.OrganizationId == orgId);
-        if (projectId.HasValue) query = query.Where(s => s.ProjectId == projectId.Value);
+        if (projectId.HasValue)
+        {
+            await _tenantAuth.EnsureProjectAccessAsync(projectId.Value, null, ct);
+            query = query.Where(s => s.ProjectId == projectId.Value);
+        }
+        else if (allowedProjectIds is not null)
+        {
+            query = query.Where(s => allowedProjectIds.Contains(s.ProjectId));
+        }
 
         var suites = await query.OrderByDescending(s => s.CreatedAt)
             .Select(s => (object)new
@@ -111,8 +120,17 @@ public class TestsController : ControllerBase
         CancellationToken ct)
     {
         var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
+        var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
         var query = _db.TestRuns.AsNoTracking().Where(r => r.OrganizationId == orgId);
-        if (projectId.HasValue) query = query.Where(r => r.ProjectId == projectId.Value);
+        if (projectId.HasValue)
+        {
+            await _tenantAuth.EnsureProjectAccessAsync(projectId.Value, null, ct);
+            query = query.Where(r => r.ProjectId == projectId.Value);
+        }
+        else if (allowedProjectIds is not null)
+        {
+            query = query.Where(r => allowedProjectIds.Contains(r.ProjectId));
+        }
 
         var runs = await query.OrderByDescending(r => r.CreatedAt)
             .Take(50)
@@ -137,7 +155,7 @@ public class TestsController : ControllerBase
             .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw new NotFoundException("Test run not found.");
 
-        await _tenantAuth.EnsureOrganizationAccessAsync(run.OrganizationId, null, ct);
+        await _tenantAuth.EnsureProjectAccessAsync(run.ProjectId, null, ct);
 
         return Ok(ApiResponse<object>.Ok(new
         {
@@ -173,7 +191,7 @@ public class TestsController : ControllerBase
     {
         var run = await _db.TestRuns.AsNoTracking().Include(r => r.Results).FirstOrDefaultAsync(r => r.Id == id, ct)
                   ?? throw new NotFoundException("Test run not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(run.OrganizationId, null, ct);
+        await _tenantAuth.EnsureProjectAccessAsync(run.ProjectId, null, ct);
 
         var sb = new StringBuilder();
         sb.AppendLine("TestCase,CategoryKey,Field,Category,Severity,HttpStatus,ExecutionMs,ActualResult,SuggestedDiagnosis");

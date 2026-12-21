@@ -16,6 +16,7 @@ public interface IApplicationDbContext
     DbSet<ProjectEnvironment> Environments { get; }
     DbSet<Team> Teams { get; }
     DbSet<TeamMember> TeamMembers { get; }
+    DbSet<ProjectMember> ProjectMembers { get; }
     DbSet<BrowserSession> BrowserSessions { get; }
     DbSet<SessionStep> SessionSteps { get; }
     DbSet<SessionScreenshot> SessionScreenshots { get; }

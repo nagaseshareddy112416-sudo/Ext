@@ -16,6 +16,7 @@ public class User : BaseEntity
     public string? PasswordResetToken { get; set; }
     public DateTime? PasswordResetExpiresAt { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsSuperAdmin { get; set; }
     public DateTime? LastLoginAt { get; set; }
 
     public UserPreference? Preference { get; set; }
@@ -59,6 +60,10 @@ public class Organization : BaseEntity, ISoftDeletable
     public string PlanTier { get; set; } = "enterprise";
     public int MaxProjects { get; set; } = 50;
     public int MaxMembers { get; set; } = 200;
+    public OrganizationStatus Status { get; set; } = OrganizationStatus.Active;
+    public string? RejectionReason { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public Guid? ApprovedByUserId { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAt { get; set; }
 

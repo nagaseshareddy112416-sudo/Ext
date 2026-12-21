@@ -5,6 +5,10 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Reproduce.Domain.Entities;
+using Reproduce.Domain.Enums;
+using Reproduce.Infrastructure.Persistence;
 
 namespace Reproduce.IntegrationTests;
 
@@ -23,10 +27,22 @@ public class ApiFactory : WebApplicationFactory<Program>
 public class AuthAndTenantIsolationTests : IClassFixture<ApiFactory>
 {
     private readonly HttpClient _client;
+    private readonly ApiFactory _factory;
 
     public AuthAndTenantIsolationTests(ApiFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
+    }
+
+    private void ApproveOrganization(Guid orgId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ReproduceDbContext>();
+        var org = db.Organizations.First(o => o.Id == orgId);
+        org.Status = OrganizationStatus.Active;
+        org.ApprovedAt = DateTime.UtcNow;
+        db.SaveChanges();
     }
 
     [Fact]
@@ -89,6 +105,7 @@ public class AuthAndTenantIsolationTests : IClassFixture<ApiFactory>
         });
         reg.EnsureSuccessStatusCode();
         var auth = (await reg.Content.ReadFromJsonAsync<ApiEnvelope<AuthPayload>>())!.Data;
+        ApproveOrganization(auth.Organizations[0].Id);
 
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
 
@@ -142,6 +159,7 @@ public class AuthAndTenantIsolationTests : IClassFixture<ApiFactory>
         });
         reg.EnsureSuccessStatusCode();
         var auth = (await reg.Content.ReadFromJsonAsync<ApiEnvelope<AuthPayload>>())!.Data;
+        ApproveOrganization(auth.Organizations[0].Id);
 
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
         var projectsResp = await _client.GetFromJsonAsync<ApiEnvelope<List<IdItem>>>("/api/v1/projects");
@@ -158,6 +176,73 @@ public class AuthAndTenantIsolationTests : IClassFixture<ApiFactory>
             confirmAuthorized = false
         });
         resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task SuperAdmin_ApprovalWorkflow_EnforcesPendingBlockAndProjectIsolation()
+    {
+        var orgAdminEmail = $"pending-{Guid.NewGuid():N}@acme.com";
+        var reg = await _client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            email = orgAdminEmail,
+            password = "Password123!",
+            fullName = "Pending Owner",
+            organizationName = "Pending Org"
+        });
+        reg.EnsureSuccessStatusCode();
+        var auth = (await reg.Content.ReadFromJsonAsync<ApiEnvelope<AuthPayload>>())!.Data;
+        var orgId = auth.Organizations[0].Id;
+
+        // 1. Pending org is blocked from workspace endpoints
+        using (var reqPending = new HttpRequestMessage(HttpMethod.Get, "/api/v1/projects"))
+        {
+            reqPending.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+            var pendingResp = await _client.SendAsync(reqPending);
+            pendingResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
+        // 2. Non-super-admin is blocked from super-admin endpoints
+        using (var reqNonSa = new HttpRequestMessage(HttpMethod.Get, "/api/v1/super-admin/organizations"))
+        {
+            reqNonSa.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+            var nonSaResp = await _client.SendAsync(reqNonSa);
+            nonSaResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
+        // 3. Create a Super Admin user and approve the org via Super Admin API
+        var saEmail = $"super-{Guid.NewGuid():N}@kinetixqa.dev";
+        var saReg = await _client.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            email = saEmail,
+            password = "Password123!",
+            fullName = "Super Admin"
+        });
+        saReg.EnsureSuccessStatusCode();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ReproduceDbContext>();
+            var saUser = db.Users.First(u => u.Email == saEmail);
+            saUser.IsSuperAdmin = true;
+            db.SaveChanges();
+        }
+        var saLogin = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email = saEmail, password = "Password123!" });
+        saLogin.EnsureSuccessStatusCode();
+        var saToken = (await saLogin.Content.ReadFromJsonAsync<ApiEnvelope<AuthPayload>>())!.Data.AccessToken;
+
+        using (var approveReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/super-admin/organizations/{orgId}/approve"))
+        {
+            approveReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", saToken);
+            var approveResp = await _client.SendAsync(approveReq);
+            approveResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        // 4. Now org admin can access projects
+        using (var reqApproved = new HttpRequestMessage(HttpMethod.Get, "/api/v1/projects"))
+        {
+            reqApproved.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+            var approvedResp = await _client.SendAsync(reqApproved);
+            approvedResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
     }
 
     private record ApiEnvelope<T>(bool Success, T Data);

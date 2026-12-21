@@ -3,15 +3,20 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Reproduce.Domain.Enums;
+using Reproduce.Infrastructure.Persistence;
 
 namespace Reproduce.IntegrationTests;
 
 public class QaVerificationEndpointTests : IClassFixture<ApiFactory>
 {
     private readonly HttpClient _client;
+    private readonly ApiFactory _factory;
 
     public QaVerificationEndpointTests(ApiFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -39,6 +44,14 @@ public class QaVerificationEndpointTests : IClassFixture<ApiFactory>
         var regJson = await reg.Content.ReadFromJsonAsync<JsonElement>();
         var token = regJson.GetProperty("data").GetProperty("accessToken").GetString()!;
         var orgId = regJson.GetProperty("data").GetProperty("organizations")[0].GetProperty("id").GetString()!;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ReproduceDbContext>();
+            var org = db.Organizations.First(o => o.Id == Guid.Parse(orgId));
+            org.Status = OrganizationStatus.Active;
+            db.SaveChanges();
+        }
 
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         _client.DefaultRequestHeaders.Remove("X-Organization-Id");

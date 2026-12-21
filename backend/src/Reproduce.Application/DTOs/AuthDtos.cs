@@ -27,7 +27,8 @@ public record UserProfileDto(
     bool EmailVerified,
     string Theme,
     Guid? DefaultOrganizationId,
-    Guid? DefaultProjectId);
+    Guid? DefaultProjectId,
+    bool IsSuperAdmin = false);
 
 public record ActiveSessionDto(
     Guid Id,

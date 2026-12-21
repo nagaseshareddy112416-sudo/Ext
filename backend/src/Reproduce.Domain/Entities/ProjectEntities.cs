@@ -19,6 +19,7 @@ public class Project : TenantEntity, ISoftDeletable
     public Organization Organization { get; set; } = null!;
     public ICollection<ProjectEnvironment> Environments { get; set; } = new List<ProjectEnvironment>();
     public ICollection<Team> Teams { get; set; } = new List<Team>();
+    public ICollection<ProjectMember> ProjectMembers { get; set; } = new List<ProjectMember>();
     public ICollection<BrowserSession> Sessions { get; set; } = new List<BrowserSession>();
     public ICollection<BugReport> BugReports { get; set; } = new List<BugReport>();
     public ICollection<TestSuite> TestSuites { get; set; } = new List<TestSuite>();
@@ -58,5 +59,16 @@ public class TeamMember : TenantEntity
     public string TeamRole { get; set; } = "Member";
 
     public Team Team { get; set; } = null!;
+    public User User { get; set; } = null!;
+}
+
+public class ProjectMember : TenantEntity
+{
+    public Guid ProjectId { get; set; }
+    public Guid UserId { get; set; }
+    public OrganizationRole AssignedRole { get; set; } = OrganizationRole.Tester;
+    public Guid? AssignedByUserId { get; set; }
+
+    public Project Project { get; set; } = null!;
     public User User { get; set; } = null!;
 }

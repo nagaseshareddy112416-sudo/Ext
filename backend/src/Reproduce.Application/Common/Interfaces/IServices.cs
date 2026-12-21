@@ -8,14 +8,19 @@ public interface ICurrentUserService
     string? Email { get; }
     Guid? ActiveOrganizationId { get; }
     bool IsAuthenticated { get; }
+    bool IsSuperAdmin { get; }
     string? IpAddress { get; }
     string? UserAgent { get; }
 }
 
 public interface ITenantAuthorizationService
 {
+    Task<bool> IsSuperAdminAsync(CancellationToken ct = default);
+    Task EnsureSuperAdminAsync(CancellationToken ct = default);
     Task<OrganizationRole> EnsureOrganizationAccessAsync(Guid organizationId, OrganizationRole? minimumRole = null, CancellationToken ct = default);
     Task<Guid> ResolveAndAuthorizeOrganizationAsync(Guid? requestedOrgId = null, OrganizationRole? minimumRole = null, CancellationToken ct = default);
+    Task EnsureProjectAccessAsync(Guid projectId, OrganizationRole? minimumRole = null, CancellationToken ct = default);
+    Task<IReadOnlyList<Guid>?> GetAuthorizedProjectIdsAsync(Guid organizationId, CancellationToken ct = default);
 }
 
 public interface IStorageService

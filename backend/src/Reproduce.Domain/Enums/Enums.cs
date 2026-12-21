@@ -119,7 +119,16 @@ public enum NotificationType
     ReplayCompleted = 6,
     TestSuiteCompleted = 7,
     BugVerified = 8,
-    BugReopened = 9
+    BugReopened = 9,
+    OrganizationRegistration = 10
+}
+
+public enum OrganizationStatus
+{
+    PendingApproval = 1,
+    Active = 2,
+    Suspended = 3,
+    Rejected = 4
 }
 
 public enum InvitationStatus

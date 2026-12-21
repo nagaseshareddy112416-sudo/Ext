@@ -22,7 +22,8 @@ export const routes: Routes = [
       { path: 'projects', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.ProjectsComponent) },
       { path: 'teams', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.TeamsComponent) },
       { path: 'notifications', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.NotificationsPageComponent) },
-      { path: 'settings', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.SettingsComponent) }
+      { path: 'settings', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.SettingsComponent) },
+      { path: 'super-admin', loadComponent: () => import('./features/super-admin/super-admin.component').then(m => m.SuperAdminComponent) }
     ]
   },
   { path: '**', redirectTo: 'dashboard' }

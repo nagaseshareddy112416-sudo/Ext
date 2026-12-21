@@ -17,20 +17,31 @@ public class ProjectsController : ControllerBase
 {
     private readonly IApplicationDbContext _db;
     private readonly ITenantAuthorizationService _tenantAuth;
+    private readonly ICurrentUserService _currentUser;
 
-    public ProjectsController(IApplicationDbContext db, ITenantAuthorizationService tenantAuth)
+    public ProjectsController(IApplicationDbContext db, ITenantAuthorizationService tenantAuth, ICurrentUserService currentUser)
     {
         _db = db;
         _tenantAuth = tenantAuth;
+        _currentUser = currentUser;
     }
 
     [HttpGet]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<ProjectDto>>>> GetAll([FromQuery] Guid? organizationId, CancellationToken ct)
     {
         var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
-        var projects = await _db.Projects
+        var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
+
+        var query = _db.Projects
             .AsNoTracking()
-            .Where(p => p.OrganizationId == orgId)
+            .Where(p => p.OrganizationId == orgId);
+
+        if (allowedProjectIds is not null)
+        {
+            query = query.Where(p => allowedProjectIds.Contains(p.Id));
+        }
+
+        var projects = await query
             .OrderBy(p => p.Name)
             .Select(p => new
             {
@@ -60,9 +71,9 @@ public class ProjectsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ApiResponse<ProjectDto>>> GetById(Guid id, CancellationToken ct)
     {
+        await _tenantAuth.EnsureProjectAccessAsync(id, null, ct);
         var project = await _db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct)
                       ?? throw new NotFoundException("Project not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(project.OrganizationId, null, ct);
 
         var openBugs = await _db.BugReports.CountAsync(b => b.ProjectId == id && b.Status != BugStatus.Closed && b.Status != BugStatus.Verified, ct);
         var sessions = await _db.BrowserSessions.CountAsync(s => s.ProjectId == id, ct);
@@ -76,7 +87,7 @@ public class ProjectsController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<ApiResponse<ProjectDto>>> Create([FromBody] CreateProjectRequest req, [FromQuery] Guid? organizationId, CancellationToken ct)
     {
-        var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, OrganizationRole.QaLead, ct);
+        var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, OrganizationRole.Administrator, ct);
         var key = (req.Key ?? "").Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(key) || key.Length > 20)
             return BadRequest(ApiResponse<ProjectDto>.Fail("Project Name and Key (1-20 characters) are required."));
@@ -117,6 +128,79 @@ public class ProjectsController : ControllerBase
             project.Id, project.OrganizationId, project.Name, project.Key, project.Description,
             project.BaseUrl, project.RepositoryUrl, req.AllowedDomains ?? Array.Empty<string>(),
             req.RedactionRules ?? Array.Empty<string>(), 0, 0, project.CreatedAt)));
+    }
+
+    [HttpGet("{id:guid}/members")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<object>>>> GetProjectMembers(Guid id, CancellationToken ct)
+    {
+        await _tenantAuth.EnsureProjectAccessAsync(id, OrganizationRole.Administrator, ct);
+        var members = await _db.ProjectMembers
+            .AsNoTracking()
+            .Where(pm => pm.ProjectId == id)
+            .Select(pm => new
+            {
+                pm.Id,
+                pm.ProjectId,
+                pm.UserId,
+                pm.User.Email,
+                pm.User.FullName,
+                pm.AssignedRole,
+                pm.CreatedAt
+            })
+            .ToListAsync(ct);
+
+        return Ok(ApiResponse<IReadOnlyList<object>>.Ok(members));
+    }
+
+    public record AssignProjectMemberRequest(Guid UserId, OrganizationRole AssignedRole = OrganizationRole.Tester);
+
+    [HttpPost("{id:guid}/members")]
+    public async Task<ActionResult<ApiResponse<object>>> AssignProjectMember(Guid id, [FromBody] AssignProjectMemberRequest req, CancellationToken ct)
+    {
+        var project = await _db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct)
+                      ?? throw new NotFoundException("Project not found.");
+        await _tenantAuth.EnsureOrganizationAccessAsync(project.OrganizationId, OrganizationRole.Administrator, ct);
+
+        var isOrgMember = await _db.OrganizationMembers.AnyAsync(
+            m => m.OrganizationId == project.OrganizationId && m.UserId == req.UserId && m.IsActive, ct);
+        if (!isOrgMember)
+            return BadRequest(ApiResponse<object>.Fail("User must be an active member of this organization."));
+
+        var existing = await _db.ProjectMembers.FirstOrDefaultAsync(pm => pm.ProjectId == id && pm.UserId == req.UserId, ct);
+        if (existing is not null)
+        {
+            existing.AssignedRole = req.AssignedRole;
+        }
+        else
+        {
+            _db.ProjectMembers.Add(new ProjectMember
+            {
+                OrganizationId = project.OrganizationId,
+                ProjectId = id,
+                UserId = req.UserId,
+                AssignedRole = req.AssignedRole,
+                AssignedByUserId = _currentUser.UserId
+            });
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return Ok(ApiResponse<object>.Ok(new { assigned = true, projectId = id, userId = req.UserId }));
+    }
+
+    [HttpDelete("{id:guid}/members/{userId:guid}")]
+    public async Task<ActionResult<ApiResponse<object>>> RemoveProjectMember(Guid id, Guid userId, CancellationToken ct)
+    {
+        var project = await _db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct)
+                      ?? throw new NotFoundException("Project not found.");
+        await _tenantAuth.EnsureOrganizationAccessAsync(project.OrganizationId, OrganizationRole.Administrator, ct);
+
+        var existing = await _db.ProjectMembers.FirstOrDefaultAsync(pm => pm.ProjectId == id && pm.UserId == userId, ct);
+        if (existing is not null)
+        {
+            _db.ProjectMembers.Remove(existing);
+            await _db.SaveChangesAsync(ct);
+        }
+        return Ok(ApiResponse<object>.Ok(new { removed = true }));
     }
 
     private static IReadOnlyList<string> DeserializeList(string? json)

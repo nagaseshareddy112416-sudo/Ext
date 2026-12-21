@@ -1,9 +1,10 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../../core/services/auth.service';
+import { WorkspaceContextService } from '../../core/services/workspace-context.service';
 import { NotificationService } from '../../core/services/notification.service';
 import {
   DataTableComponent,
@@ -58,12 +59,26 @@ import {
 })
 export class SessionsListComponent implements OnInit {
   private http = inject(HttpClient);
+  private ctx = inject(WorkspaceContextService);
   sessions = signal<any[]>([]);
   loading = signal(false);
 
+  constructor() {
+    effect(() => {
+      this.ctx.selectedProjectId();
+      this.load();
+    });
+  }
+
   ngOnInit() {
+    this.load();
+  }
+
+  load() {
     this.loading.set(true);
-    this.http.get<ApiResponse<any>>(`${environment.apiUrl}/sessions`).subscribe({
+    let params = new HttpParams();
+    if (this.ctx.selectedProjectId()) params = params.set('projectId', this.ctx.selectedProjectId());
+    this.http.get<ApiResponse<any>>(`${environment.apiUrl}/sessions`, { params }).subscribe({
       next: res => {
         this.loading.set(false);
         this.sessions.set(res.data?.items || []);

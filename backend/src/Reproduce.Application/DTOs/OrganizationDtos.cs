@@ -2,8 +2,8 @@ using Reproduce.Domain.Enums;
 
 namespace Reproduce.Application.DTOs;
 
-public record OrganizationSummaryDto(Guid Id, string Name, string Slug, OrganizationRole Role, string PlanTier);
-public record OrganizationDetailDto(Guid Id, string Name, string Slug, string? Description, string PlanTier, int MaxProjects, int MaxMembers, int MemberCount, int ProjectCount, OrganizationRole CurrentUserRole);
+public record OrganizationSummaryDto(Guid Id, string Name, string Slug, OrganizationRole Role, string PlanTier, OrganizationStatus Status = OrganizationStatus.Active, string? RejectionReason = null);
+public record OrganizationDetailDto(Guid Id, string Name, string Slug, string? Description, string PlanTier, int MaxProjects, int MaxMembers, int MemberCount, int ProjectCount, OrganizationRole CurrentUserRole, OrganizationStatus Status = OrganizationStatus.Active, string? RejectionReason = null);
 public record CreateOrganizationRequest(string Name, string? Description);
 public record UpdateOrganizationRequest(string Name, string? Description);
 

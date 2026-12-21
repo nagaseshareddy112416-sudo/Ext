@@ -33,10 +33,20 @@ public class OrganizationsController : ControllerBase
     public async Task<ActionResult<ApiResponse<IReadOnlyList<OrganizationSummaryDto>>>> GetMyOrganizations(CancellationToken ct)
     {
         var userId = _currentUser.UserId!.Value;
+        if (await _tenantAuth.IsSuperAdminAsync(ct))
+        {
+            var allOrgs = await _db.Organizations
+                .AsNoTracking()
+                .OrderBy(o => o.Name)
+                .Select(o => new OrganizationSummaryDto(o.Id, o.Name, o.Slug, OrganizationRole.Owner, o.PlanTier, o.Status, o.RejectionReason))
+                .ToListAsync(ct);
+            return Ok(ApiResponse<IReadOnlyList<OrganizationSummaryDto>>.Ok(allOrgs));
+        }
+
         var orgs = await _db.OrganizationMembers
             .AsNoTracking()
             .Where(m => m.UserId == userId && m.IsActive)
-            .Select(m => new OrganizationSummaryDto(m.OrganizationId, m.Organization.Name, m.Organization.Slug, m.Role, m.Organization.PlanTier))
+            .Select(m => new OrganizationSummaryDto(m.OrganizationId, m.Organization.Name, m.Organization.Slug, m.Role, m.Organization.PlanTier, m.Organization.Status, m.Organization.RejectionReason))
             .ToListAsync(ct);
 
         return Ok(ApiResponse<IReadOnlyList<OrganizationSummaryDto>>.Ok(orgs));
@@ -53,7 +63,7 @@ public class OrganizationsController : ControllerBase
         var projectCount = await _db.Projects.CountAsync(p => p.OrganizationId == id, ct);
 
         return Ok(ApiResponse<OrganizationDetailDto>.Ok(new OrganizationDetailDto(
-            org.Id, org.Name, org.Slug, org.Description, org.PlanTier, org.MaxProjects, org.MaxMembers, memberCount, projectCount, role)));
+            org.Id, org.Name, org.Slug, org.Description, org.PlanTier, org.MaxProjects, org.MaxMembers, memberCount, projectCount, role, org.Status, org.RejectionReason)));
     }
 
     [HttpPost]
@@ -95,7 +105,7 @@ public class OrganizationsController : ControllerBase
         org.Description = req.Description?.Trim();
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(id, _currentUser.UserId, "OrganizationUpdated", "Organization", id, null, ct);
-        return Ok(ApiResponse<OrganizationSummaryDto>.Ok(new OrganizationSummaryDto(org.Id, org.Name, org.Slug, role, org.PlanTier)));
+        return Ok(ApiResponse<OrganizationSummaryDto>.Ok(new OrganizationSummaryDto(org.Id, org.Name, org.Slug, role, org.PlanTier, org.Status, org.RejectionReason)));
     }
 
     [HttpGet("{id:guid}/members")]

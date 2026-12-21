@@ -1,9 +1,10 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnInit, effect, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../../core/services/auth.service';
+import { WorkspaceContextService } from '../../core/services/workspace-context.service';
 import { NotificationService } from '../../core/services/notification.service';
 import {
   DataTableComponent,
@@ -337,6 +338,18 @@ import {
 export class BreakerTestingComponent implements OnInit {
   private http = inject(HttpClient);
   private notifs = inject(NotificationService);
+  private ctx = inject(WorkspaceContextService);
+
+  constructor() {
+    effect(() => {
+      const pid = this.ctx.selectedProjectId();
+      if (pid && pid !== this.projectId) {
+        this.projectId = pid;
+        this.onProjectChange();
+        this.loadRuns();
+      }
+    });
+  }
 
   projects = signal<any[]>([]);
   environments = signal<any[]>([]);
@@ -386,7 +399,11 @@ export class BreakerTestingComponent implements OnInit {
   ngOnInit() {
     this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects`).subscribe(res => {
       this.projects.set(res.data || []);
-      if (res.data?.length > 0) {
+      const ctxPid = this.ctx.selectedProjectId();
+      if (ctxPid && res.data?.some(p => p.id === ctxPid)) {
+        this.projectId = ctxPid;
+        this.onProjectChange();
+      } else if (res.data?.length > 0) {
         this.projectId = res.data[0].id;
         this.targetUrl = res.data[0].baseUrl;
         this.onProjectChange();
@@ -469,7 +486,9 @@ export class BreakerTestingComponent implements OnInit {
 
   loadRuns() {
     this.loadingRuns.set(true);
-    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/test-runs`).subscribe({
+    let params = new HttpParams();
+    if (this.projectId) params = params.set('projectId', this.projectId);
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/test-runs`, { params }).subscribe({
       next: res => { this.loadingRuns.set(false); this.pastRuns.set(res.data || []); },
       error: () => this.loadingRuns.set(false)
     });

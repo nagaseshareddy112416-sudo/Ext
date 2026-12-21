@@ -159,6 +159,26 @@ export class ProjectsComponent implements OnInit {
           </select>
           <button type="button" class="btn btn-primary" style="margin-top:14px; width:100%;" (click)="addDirect()">Add Member</button>
         </div>
+
+        <div class="card" style="margin-top:16px;" *ngIf="projects().length > 0 && members().length > 0">
+          <h3 class="section-heading">Project Assignments</h3>
+          <p class="sub-txt">Restrict Team Leads, Testers, and Developers to specific projects.</p>
+          <label class="lbl">Project</label>
+          <select class="select" [(ngModel)]="assignProjectId" (ngModelChange)="loadProjectMembers()">
+            <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
+          </select>
+          <label class="lbl">Member</label>
+          <select class="select" [(ngModel)]="assignUserId">
+            <option *ngFor="let m of members()" [value]="m.userId">{{ m.fullName }} ({{ m.email }})</option>
+          </select>
+          <button type="button" class="btn btn-secondary" style="margin-top:12px; width:100%;" (click)="assignToProject()">Assign to Project</button>
+          <div *ngIf="projectMembers().length > 0" style="margin-top:12px; display:flex; flex-direction:column; gap:6px;">
+            <div *ngFor="let pm of projectMembers()" style="display:flex; justify-content:space-between; align-items:center; font-size:12px; padding:6px 8px; background:var(--surface-secondary); border-radius:6px;">
+              <span>{{ pm.fullName }} ({{ pm.email }})</span>
+              <button type="button" class="btn btn-secondary btn-sm" (click)="removeFromProject(pm.userId)">Remove</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   `,
@@ -175,7 +195,11 @@ export class TeamsComponent implements OnInit {
   private auth = inject(AuthService);
   private notifs = inject(NotificationService);
   members = signal<any[]>([]);
+  projects = signal<any[]>([]);
+  projectMembers = signal<any[]>([]);
   loading = signal(false);
+  assignProjectId = '';
+  assignUserId = '';
   directName = '';
   directEmail = '';
   directPassword = '';
@@ -183,7 +207,42 @@ export class TeamsComponent implements OnInit {
   lockAutofill = true;
   lockAutofillPwd = true;
 
-  ngOnInit() { this.loadMembers(); }
+  ngOnInit() {
+    this.loadMembers();
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects`).subscribe(r => {
+      this.projects.set(r.data || []);
+      if (r.data?.length) {
+        this.assignProjectId = r.data[0].id;
+        this.loadProjectMembers();
+      }
+    });
+  }
+
+  loadProjectMembers() {
+    if (!this.assignProjectId) return;
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects/${this.assignProjectId}/members`).subscribe({
+      next: r => this.projectMembers.set(r.data || [])
+    });
+  }
+
+  assignToProject() {
+    if (!this.assignProjectId || !this.assignUserId) return;
+    this.http.post(`${environment.apiUrl}/projects/${this.assignProjectId}/members`, {
+      userId: this.assignUserId,
+      assignedRole: 4
+    }).subscribe(() => {
+      this.notifs.pushToast('Assigned', 'Member assigned to project.', 'success');
+      this.loadProjectMembers();
+    });
+  }
+
+  removeFromProject(userId: string) {
+    if (!this.assignProjectId) return;
+    this.http.delete(`${environment.apiUrl}/projects/${this.assignProjectId}/members/${userId}`).subscribe(() => {
+      this.notifs.pushToast('Removed', 'Project assignment removed.', 'info');
+      this.loadProjectMembers();
+    });
+  }
 
   loadMembers() {
     const orgId = this.auth.activeOrgId();

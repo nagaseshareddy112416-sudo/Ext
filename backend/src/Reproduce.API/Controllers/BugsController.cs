@@ -49,12 +49,21 @@ public class BugsController : ControllerBase
         CancellationToken ct = default)
     {
         var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
+        var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
         var userId = _currentUser.UserId!.Value;
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var query = _db.BugReports.AsNoTracking().Where(b => b.OrganizationId == orgId);
-        if (projectId.HasValue) query = query.Where(b => b.ProjectId == projectId.Value);
+        if (projectId.HasValue)
+        {
+            await _tenantAuth.EnsureProjectAccessAsync(projectId.Value, null, ct);
+            query = query.Where(b => b.ProjectId == projectId.Value);
+        }
+        else if (allowedProjectIds is not null)
+        {
+            query = query.Where(b => allowedProjectIds.Contains(b.ProjectId));
+        }
         if (status.HasValue) query = query.Where(b => b.Status == status.Value);
         if (severity.HasValue) query = query.Where(b => b.Severity == severity.Value);
         if (assignedToMe == true) query = query.Where(b => b.AssigneeId == userId);

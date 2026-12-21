@@ -1,12 +1,11 @@
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
-import { AuthService, ApiResponse } from '../core/services/auth.service';
+import { AuthService } from '../core/services/auth.service';
+import { WorkspaceContextService } from '../core/services/workspace-context.service';
 import { NotificationService } from '../core/services/notification.service';
 import { UserAvatarComponent } from '../shared/ui';
-import { environment } from '../../environments/environment';
 
 @Component({
   selector: 'app-sidebar',
@@ -24,24 +23,39 @@ import { environment } from '../../environments/environment';
         </button>
       </div>
 
-      <div class="sb-switchers" *ngIf="!collapsed">
-        <div class="sw-group" *ngIf="auth.organizations().length > 0">
-          <label class="sw-label">Organization</label>
+      <div class="sb-switchers" *ngIf="!collapsed && (auth.isSuperAdmin() || ctx.projects().length > 0)">
+        <div class="sw-group" *ngIf="auth.isSuperAdmin() && auth.organizations().length > 0">
+          <label class="sw-label">Organization (Super Admin)</label>
           <select class="select sw-select" data-repro-ignore="true"
                   [ngModel]="auth.activeOrgId()" (ngModelChange)="onOrgChange($event)">
             <option *ngFor="let o of auth.organizations()" [value]="o.id">{{ o.name }}</option>
           </select>
         </div>
-        <div class="sw-group" *ngIf="projects().length > 0">
+
+        <div class="sw-group" *ngIf="ctx.projects().length > 1">
           <label class="sw-label">Active Project</label>
           <select class="select sw-select" data-repro-ignore="true"
-                  [ngModel]="selectedProjectId" (ngModelChange)="onProjectChange($event)">
-            <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
+                  [ngModel]="ctx.selectedProjectId()" (ngModelChange)="onProjectChange($event)">
+            <option *ngIf="auth.isAdmin()" value="">All Organization Projects</option>
+            <option *ngFor="let p of ctx.projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
           </select>
+        </div>
+
+        <div class="sw-group" *ngIf="ctx.projects().length === 1">
+          <label class="sw-label">Active Project</label>
+          <div class="sw-static">{{ ctx.projects()[0].name }} ({{ ctx.projects()[0].key }})</div>
         </div>
       </div>
 
       <nav class="sb-nav">
+        <div class="nav-group" *ngIf="auth.isSuperAdmin()">
+          <div class="nav-label" *ngIf="!collapsed">Super Admin</div>
+          <a routerLink="/super-admin" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+            <span class="nav-ic">★</span>
+            <span class="nav-txt" *ngIf="!collapsed">Platform Portal</span>
+          </a>
+        </div>
+
         <div class="nav-group">
           <div class="nav-label" *ngIf="!collapsed">Core</div>
           <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
@@ -131,6 +145,7 @@ import { environment } from '../../environments/environment';
     .sb-switchers { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-default); }
     .sw-label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 3px; }
     .sw-select { padding: 5px 8px; font-size: 12px; font-weight: 500; }
+    .sw-static { padding: 6px 9px; font-size: 12px; font-weight: 600; color: var(--text-primary); background: var(--surface-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sb-nav { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; width: 100%; }
     .nav-group { display: flex; flex-direction: column; gap: 2px; }
     .nav-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); padding: 0 8px 4px; }
@@ -167,38 +182,27 @@ import { environment } from '../../environments/environment';
 })
 export class AppSidebarComponent implements OnInit {
   auth = inject(AuthService);
+  ctx = inject(WorkspaceContextService);
   notifs = inject(NotificationService);
-  private http = inject(HttpClient);
+  private router = inject(Router);
 
   @Input() collapsed = false;
   @Input() mobileOpen = false;
   @Output() toggleCollapse = new EventEmitter<void>();
   @Output() mobileClose = new EventEmitter<void>();
 
-  projects = signal<any[]>([]);
-  selectedProjectId = localStorage.getItem('reproduce_project_id') || '';
-
   ngOnInit() {
-    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects`).subscribe({
-      next: res => {
-        this.projects.set(res.data || []);
-        if (res.data?.length && !res.data.some(p => p.id === this.selectedProjectId)) {
-          this.selectedProjectId = res.data[0].id;
-          localStorage.setItem('reproduce_project_id', this.selectedProjectId);
-        }
-      },
-      error: () => {}
-    });
+    this.ctx.loadProjects();
   }
 
   onOrgChange(orgId: string) {
     if (orgId === this.auth.activeOrgId()) return;
     this.auth.setActiveOrganization(orgId);
+    this.ctx.loadProjects();
     window.location.reload();
   }
 
   onProjectChange(projectId: string) {
-    this.selectedProjectId = projectId;
-    localStorage.setItem('reproduce_project_id', projectId);
+    this.ctx.selectProject(projectId);
   }
 }

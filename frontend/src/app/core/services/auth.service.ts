@@ -17,6 +17,8 @@ export interface OrganizationSummary {
   slug: string;
   role: number;
   planTier: string;
+  status?: number;
+  rejectionReason?: string | null;
 }
 
 export interface UserProfile {
@@ -29,6 +31,7 @@ export interface UserProfile {
   theme: string;
   defaultOrganizationId?: string;
   defaultProjectId?: string;
+  isSuperAdmin?: boolean;
 }
 
 export interface AuthResponse {
@@ -55,10 +58,17 @@ export class AuthService {
   });
   readonly activeOrgId = computed(() => this.activeOrg()?.id ?? null);
   readonly userRole = computed(() => this.activeOrg()?.role ?? 6);
-  readonly isAdmin = computed(() => this.userRole() <= 2);
+  readonly isSuperAdmin = computed(() => !!this.user()?.isSuperAdmin);
+  readonly isOrgAdmin = computed(() => !this.isSuperAdmin() && this.userRole() <= 2);
+  readonly isAdmin = computed(() => this.isSuperAdmin() || this.userRole() <= 2);
+  readonly isTeamLead = computed(() => this.userRole() === 3);
   readonly isQa = computed(() => this.userRole() === 3 || this.userRole() === 4);
   readonly isDeveloper = computed(() => this.userRole() === 5);
-  readonly roleLabel = computed(() => ['', 'Owner', 'Administrator', 'QA Lead', 'Tester', 'Developer', 'Viewer'][this.userRole()] || 'Member');
+  readonly orgStatus = computed(() => this.activeOrg()?.status ?? 2);
+  readonly isOrgActive = computed(() => this.isSuperAdmin() || this.orgStatus() === 2);
+  readonly roleLabel = computed(() => this.isSuperAdmin()
+    ? 'Super Admin'
+    : (['', 'Org Owner', 'Org Admin', 'Team Lead', 'Tester', 'Developer', 'Viewer'][this.userRole()] || 'Member'));
 
   getAccessToken(): string | null {
     return localStorage.getItem('reproduce_access_token');

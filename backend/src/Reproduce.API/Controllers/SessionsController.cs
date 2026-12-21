@@ -49,11 +49,20 @@ public class SessionsController : ControllerBase
         CancellationToken ct = default)
     {
         var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
+        var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var query = _db.BrowserSessions.AsNoTracking().Where(s => s.OrganizationId == orgId);
-        if (projectId.HasValue) query = query.Where(s => s.ProjectId == projectId.Value);
+        if (projectId.HasValue)
+        {
+            await _tenantAuth.EnsureProjectAccessAsync(projectId.Value, null, ct);
+            query = query.Where(s => s.ProjectId == projectId.Value);
+        }
+        else if (allowedProjectIds is not null)
+        {
+            query = query.Where(s => allowedProjectIds.Contains(s.ProjectId));
+        }
         if (status.HasValue) query = query.Where(s => s.Status == status.Value);
 
         var total = await query.CountAsync(ct);

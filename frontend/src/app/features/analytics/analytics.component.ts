@@ -1,9 +1,10 @@
-import { Component, OnInit, inject, signal, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, effect, inject, signal, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Chart, registerables } from 'chart.js';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../../core/services/auth.service';
+import { WorkspaceContextService } from '../../core/services/workspace-context.service';
 import { ChartContainerComponent, LoadingSkeletonComponent, PageHeaderComponent, StatCardComponent } from '../../shared/ui';
 
 Chart.register(...registerables);
@@ -57,6 +58,7 @@ Chart.register(...registerables);
 })
 export class AnalyticsComponent implements OnInit {
   private http = inject(HttpClient);
+  private ctx = inject(WorkspaceContextService);
 
   @ViewChild('sevChart') sevCanvas!: ElementRef<HTMLCanvasElement>;
   @ViewChild('projChart') projCanvas!: ElementRef<HTMLCanvasElement>;
@@ -70,6 +72,13 @@ export class AnalyticsComponent implements OnInit {
 
   private charts: Chart[] = [];
 
+  constructor() {
+    effect(() => {
+      this.ctx.selectedProjectId();
+      this.load();
+    });
+  }
+
   ngOnInit() {
     this.load();
   }
@@ -82,6 +91,7 @@ export class AnalyticsComponent implements OnInit {
 
   load() {
     let params = new HttpParams().set('days', 90);
+    if (this.ctx.selectedProjectId()) params = params.set('projectId', this.ctx.selectedProjectId());
     if (this.severityFilter()) params = params.set('severity', this.severityFilter()!);
 
     this.http.get<ApiResponse<any>>(`${environment.apiUrl}/analytics/dashboard`, { params }).subscribe(res => {

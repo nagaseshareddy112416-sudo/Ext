@@ -20,6 +20,7 @@ public class ReproduceDbContext : DbContext, IApplicationDbContext
     public DbSet<ProjectEnvironment> Environments => Set<ProjectEnvironment>();
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+    public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
     public DbSet<BrowserSession> BrowserSessions => Set<BrowserSession>();
     public DbSet<SessionStep> SessionSteps => Set<SessionStep>();
     public DbSet<SessionScreenshot> SessionScreenshots => Set<SessionScreenshot>();
@@ -149,6 +150,14 @@ public class ReproduceDbContext : DbContext, IApplicationDbContext
             e.ToTable("team_members");
             e.HasIndex(x => new { x.TeamId, x.UserId }).IsUnique();
             e.HasOne(x => x.Team).WithMany(t => t.Members).HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProjectMember>(e =>
+        {
+            e.ToTable("project_members");
+            e.HasIndex(x => new { x.ProjectId, x.UserId }).IsUnique();
+            e.HasOne(x => x.Project).WithMany(p => p.ProjectMembers).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -1,10 +1,11 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthService, ApiResponse } from '../../core/services/auth.service';
+import { WorkspaceContextService } from '../../core/services/workspace-context.service';
 import { NotificationService } from '../../core/services/notification.service';
 import {
   DataTableComponent,
@@ -142,6 +143,15 @@ export class BugsListComponent implements OnInit {
   private http = inject(HttpClient);
   private route = inject(ActivatedRoute);
   private notifs = inject(NotificationService);
+  private ctx = inject(WorkspaceContextService);
+
+  constructor() {
+    effect(() => {
+      const pid = this.ctx.selectedProjectId();
+      if (pid) this.newBug.projectId = pid;
+      this.load();
+    });
+  }
 
   bugs = signal<any[]>([]);
   projects = signal<any[]>([]);
@@ -170,6 +180,7 @@ export class BugsListComponent implements OnInit {
   load() {
     this.loading.set(true);
     let params = new HttpParams();
+    if (this.ctx.selectedProjectId()) params = params.set('projectId', this.ctx.selectedProjectId());
     if (this.search) params = params.set('search', this.search);
     if (this.statusFilter) params = params.set('status', this.statusFilter);
     if (this.severityFilter) params = params.set('severity', this.severityFilter);

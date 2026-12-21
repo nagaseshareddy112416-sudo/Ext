@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, effect, inject, signal, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -6,6 +6,7 @@ import { RouterModule } from '@angular/router';
 import { Chart, registerables } from 'chart.js';
 import { environment } from '../../../environments/environment';
 import { AuthService, ApiResponse } from '../../core/services/auth.service';
+import { WorkspaceContextService } from '../../core/services/workspace-context.service';
 import {
   ChartContainerComponent,
   DataTableComponent,
@@ -211,6 +212,7 @@ Chart.register(...registerables);
 export class DashboardComponent implements OnInit {
   private http = inject(HttpClient);
   auth = inject(AuthService);
+  private ctx = inject(WorkspaceContextService);
 
   @ViewChild('trendCanvas') trendCanvas!: ElementRef<HTMLCanvasElement>;
   @ViewChild('sevCanvas') sevCanvas!: ElementRef<HTMLCanvasElement>;
@@ -230,23 +232,45 @@ export class DashboardComponent implements OnInit {
   private trendChart?: Chart;
   private sevChart?: Chart;
 
+  constructor() {
+    effect(() => {
+      const pid = this.ctx.selectedProjectId();
+      if (pid !== this.selectedProjectId) {
+        this.selectedProjectId = pid;
+        this.loadProjectFeeds();
+        this.loadDashboard();
+      }
+    });
+  }
+
   ngOnInit() {
+    this.selectedProjectId = this.ctx.selectedProjectId();
     this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects`).subscribe({
       next: res => this.projects.set(res.data || [])
     });
-    this.http.get<ApiResponse<any>>(`${environment.apiUrl}/sessions?pageSize=5`).subscribe({
+    this.loadProjectFeeds();
+    this.loadDashboard();
+  }
+
+  private loadProjectFeeds() {
+    let sessParams = new HttpParams().set('pageSize', 5);
+    let runParams = new HttpParams();
+    if (this.selectedProjectId) {
+      sessParams = sessParams.set('projectId', this.selectedProjectId);
+      runParams = runParams.set('projectId', this.selectedProjectId);
+    }
+    this.http.get<ApiResponse<any>>(`${environment.apiUrl}/sessions`, { params: sessParams }).subscribe({
       next: res => {
         this.recentSessions.set(res.data?.items || []);
         this.rebuildActivity();
       }
     });
-    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/test-runs`).subscribe({
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/test-runs`, { params: runParams }).subscribe({
       next: res => {
         this.recentRuns.set(res.data || []);
         this.rebuildActivity();
       }
     });
-    this.loadDashboard();
   }
 
   loadDashboard() {

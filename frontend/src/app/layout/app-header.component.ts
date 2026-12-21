@@ -134,7 +134,8 @@ export class AppHeaderComponent {
       projects: 'Projects',
       teams: 'Team',
       notifications: 'Alerts',
-      settings: 'Settings'
+      settings: 'Settings',
+      'super-admin': 'Platform Portal'
     };
     const items: BreadcrumbItem[] = [{ label: 'KinetixQA', route: '/dashboard' }];
     if (parts.length > 0) {

@@ -33,6 +33,7 @@ public class AnalyticsController : ControllerBase
         CancellationToken ct = default)
     {
         var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
+        var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
         var since = DateTime.UtcNow.AddDays(-Math.Clamp(days, 1, 365));
 
         var bugQuery = _db.BugReports.AsNoTracking().Where(b => b.OrganizationId == orgId && b.CreatedAt >= since);
@@ -41,9 +42,16 @@ public class AnalyticsController : ControllerBase
 
         if (projectId.HasValue)
         {
+            await _tenantAuth.EnsureProjectAccessAsync(projectId.Value, null, ct);
             bugQuery = bugQuery.Where(b => b.ProjectId == projectId.Value);
             sessionQuery = sessionQuery.Where(s => s.ProjectId == projectId.Value);
             testRunQuery = testRunQuery.Where(t => t.ProjectId == projectId.Value);
+        }
+        else if (allowedProjectIds is not null)
+        {
+            bugQuery = bugQuery.Where(b => allowedProjectIds.Contains(b.ProjectId));
+            sessionQuery = sessionQuery.Where(s => allowedProjectIds.Contains(s.ProjectId));
+            testRunQuery = testRunQuery.Where(t => allowedProjectIds.Contains(t.ProjectId));
         }
         if (environmentId.HasValue)
         {
