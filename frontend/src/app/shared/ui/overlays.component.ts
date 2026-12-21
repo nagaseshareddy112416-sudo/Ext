@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Input, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NotificationService } from '../../core/services/notification.service';
 
@@ -7,7 +7,7 @@ import { NotificationService } from '../../core/services/notification.service';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="ui-dropdown" (mouseleave)="open = false">
+    <div class="ui-dropdown">
       <button type="button" class="btn btn-secondary btn-sm" (click)="open = !open">
         <ng-content select="[trigger]"></ng-content>
       </button>
@@ -28,8 +28,16 @@ import { NotificationService } from '../../core/services/notification.service';
   `]
 })
 export class DropdownMenuComponent {
+  private el = inject(ElementRef);
   @Input() align: 'left' | 'right' = 'right';
   open = false;
+
+  @HostListener('document:click', ['$event'])
+  onDocClick(ev: Event) {
+    if (this.open && !this.el.nativeElement.contains(ev.target)) {
+      this.open = false;
+    }
+  }
 }
 
 @Component({

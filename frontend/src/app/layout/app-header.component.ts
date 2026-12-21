@@ -69,13 +69,13 @@ import {
       border-bottom: 1px solid var(--border-default);
       display: flex; align-items: center; justify-content: space-between; gap: 14px;
     }
-    .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 1; }
     .mobile-menu-btn { display: none; font-size: 16px; }
-    .header-search { position: relative; flex: 1; max-width: 380px; }
+    .header-search { position: relative; flex: 1; min-width: 140px; max-width: 340px; }
     .search-ic { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; fill: none; stroke: var(--text-muted); stroke-width: 2; pointer-events: none; }
     .search-input { padding: 6px 56px 6px 32px; font-size: 12.5px; }
     .shortcut-tag { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
-    .header-right { display: flex; align-items: center; gap: 8px; }
+    .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .menu-item {
       display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: 6px;
       border: none; background: transparent; color: var(--text-primary); font: inherit; font-size: 12.5px; cursor: pointer;
