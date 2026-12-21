@@ -148,63 +148,72 @@ import { UserAvatarComponent } from '../shared/ui';
   `,
   styles: [`
     .sidebar {
-      width: 248px; height: 100vh; position: sticky; top: 0; flex-shrink: 0;
-      background: var(--bg-sidebar); border-right: 1px solid var(--border-default);
-      display: flex; flex-direction: column; padding: 14px 12px; gap: 14px;
+      width: 252px; height: 100vh; position: sticky; top: 0; flex-shrink: 0;
+      background: linear-gradient(180deg, var(--bg-sidebar) 0%, var(--surface-secondary) 100%);
+      border-right: 1px solid var(--border-default);
+      display: flex; flex-direction: column; padding: 14px 12px; gap: 12px;
       transition: width var(--transition-fast), transform var(--transition-fast);
       z-index: 45;
     }
-    .sidebar.collapsed { width: 68px; align-items: center; padding: 14px 8px; }
+    .sidebar.collapsed { width: 70px; align-items: center; padding: 14px 8px; }
     .sb-brand { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; padding: 2px 4px; }
-    .brand-link { display: flex; align-items: center; gap: 9px; color: var(--text-primary); }
+    .brand-link { display: flex; align-items: center; gap: 10px; color: var(--text-primary); }
     .logo-mark {
-      width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0;
-      font-weight: 800; font-size: 13px; color: #fff;
-      background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
-      box-shadow: 0 2px 8px rgba(130, 117, 255, 0.28);
+      width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0;
+      font-weight: 800; font-size: 14px; color: #fff;
+      background: linear-gradient(135deg, #6C5CE7 0%, #54D6CE 100%);
+      box-shadow: 0 4px 12px rgba(108, 92, 231, 0.35);
     }
-    .brand-name { font-weight: 700; font-size: 13.5px; letter-spacing: 0.05em; }
+    .brand-name { font-weight: 800; font-size: 14px; letter-spacing: 0.06em; }
     .collapse-btn {
-      background: var(--surface-secondary); border: 1px solid var(--border-default); color: var(--text-secondary);
+      background: var(--surface-primary); border: 1px solid var(--border-default); color: var(--text-secondary);
       width: 26px; height: 26px; border-radius: 7px; cursor: pointer; display: grid; place-items: center;
       transition: all var(--transition-fast);
-      &:hover { color: var(--text-primary); border-color: var(--border-strong); background: var(--surface-primary); }
+      &:hover { color: var(--accent-primary); border-color: var(--accent-primary); }
     }
     .ic-xs { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-    .sb-switchers { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border-default); }
-    .sw-label { display: block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 4px; padding-left: 2px; }
-    .sw-select { padding: 6px 9px; font-size: 12.5px; font-weight: 500; border-radius: 8px; }
+    .sb-switchers { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-default); }
+    .sw-label { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 4px; padding-left: 2px; }
+    .sw-select { padding: 7px 10px; font-size: 12.5px; font-weight: 600; border-radius: 9px; background: var(--surface-primary); }
     .sw-static {
-      display: flex; align-items: center; gap: 7px; padding: 7px 10px;
-      background: var(--surface-secondary); border: 1px solid var(--border-default);
-      border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--text-primary);
+      display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+      background: var(--surface-primary); border: 1px solid var(--border-default);
+      border-radius: 9px; font-size: 12.5px; font-weight: 600; color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
     }
-    .proj-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-secondary); flex-shrink: 0; }
+    .proj-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-secondary); box-shadow: 0 0 0 3px rgba(84, 214, 206, 0.22); flex-shrink: 0; }
     .proj-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .proj-key { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 5px; background: var(--accent-primary-soft); color: var(--accent-primary); }
-    .sb-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; width: 100%; padding-right: 2px; }
-    .nav-group { display: flex; flex-direction: column; gap: 2px; }
-    .nav-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); padding: 0 10px 4px; }
+    .proj-key { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--accent-primary-soft); color: var(--accent-primary); }
+    .sb-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; width: 100%; padding-right: 2px; }
+    .nav-group { display: flex; flex-direction: column; gap: 3px; }
+    .nav-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); padding: 2px 8px 3px; }
     .nav-item {
-      position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px;
+      position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 9px;
       color: var(--text-secondary); font-size: 13px; font-weight: 500; transition: all var(--transition-fast);
-      &:hover { color: var(--text-primary); background: var(--surface-secondary); }
+      &:hover {
+        color: var(--text-primary); background: var(--surface-primary);
+        .nav-svg { background: var(--accent-primary-soft); color: var(--accent-primary); }
+      }
       &.active {
-        color: var(--accent-primary); background: var(--accent-primary-soft); font-weight: 600;
-        .nav-svg { stroke: var(--accent-primary); }
-        &::before {
-          content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
-          border-radius: 99px; background: var(--accent-primary);
-        }
+        color: #fff; font-weight: 600;
+        background: linear-gradient(135deg, #6C5CE7 0%, #8275FF 100%);
+        box-shadow: 0 4px 12px rgba(108, 92, 231, 0.28);
+        .nav-svg { background: rgba(255, 255, 255, 0.18); color: #fff; stroke: #fff; }
+        .nav-badge { background: #fff; color: #6C5CE7; }
       }
     }
-    .sidebar.collapsed .nav-item { justify-content: center; padding: 9px; }
-    .nav-svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--transition-fast); }
+    .sidebar.collapsed .nav-item { justify-content: center; padding: 8px; }
+    .nav-svg {
+      width: 26px; height: 26px; padding: 5px; border-radius: 7px; flex-shrink: 0;
+      background: rgba(130, 117, 255, 0.09); color: var(--accent-primary);
+      fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+      transition: all var(--transition-fast);
+    }
     .nav-txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .nav-badge { background: var(--accent-primary); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px; }
+    .nav-badge { background: var(--accent-primary); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; }
     .sb-footer {
-      display: flex; align-items: center; gap: 10px; padding: 10px 4px 2px;
-      border-top: 1px solid var(--border-default); width: 100%; flex-shrink: 0;
+      display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px;
+      background: var(--surface-primary); border: 1px solid var(--border-default); width: 100%; flex-shrink: 0;
     }
     .sidebar.collapsed .sb-footer { justify-content: center; }
     .user-meta { min-width: 0; }
