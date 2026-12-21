@@ -30,12 +30,13 @@ import {
 
       <app-data-table *ngIf="!loading() && sessions().length > 0">
         <thead>
-          <tr><th>Title</th><th>Project</th><th>Browser / OS</th><th>Steps</th><th>Requests</th><th>Errors</th><th>Started</th><th></th></tr>
+          <tr><th>Title</th><th>Project</th><th>Recorded By</th><th>Browser / OS</th><th>Steps</th><th>Requests</th><th>Errors</th><th>Started</th><th></th></tr>
         </thead>
         <tbody>
           <tr *ngFor="let s of sessions()">
             <td><a [routerLink]="['/sessions', s.id]" class="title-link">{{ s.title || s.applicationUrl }}</a></td>
             <td>{{ s.projectName }}</td>
+            <td>{{ s.userName || 'Unknown' }}</td>
             <td class="mono muted">{{ s.browserName }} {{ s.browserVersion }} · {{ s.operatingSystem }}</td>
             <td class="mono">{{ s.stepCount }}</td>
             <td class="mono">{{ s.networkRequestCount }}</td>
