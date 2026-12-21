@@ -280,7 +280,7 @@ using (var scope = app.Services.CreateScope())
                 ""UpdatedAt"" timestamp with time zone NOT NULL
             );
 
-            UPDATE users SET ""IsSuperAdmin"" = true WHERE lower(""Email"") = 'admin@gmail.com' AND ""IsSuperAdmin"" = false;
+            UPDATE users SET ""IsSuperAdmin"" = true WHERE lower(""Email"") IN ('superadmin@gmail.com', 'admin@gmail.com') AND ""IsSuperAdmin"" = false;
         ");
     }
 
