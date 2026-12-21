@@ -40,6 +40,7 @@ public static class InfrastructureServiceExtensions
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<ITenantAuthorizationService, TenantAuthorizationService>();
+        services.AddScoped<IPermissionService, PermissionService>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddHttpClient<IStorageService, SupabaseStorageService>();
         services.AddScoped<IBugReportGeneratorService, BugReportGeneratorService>();

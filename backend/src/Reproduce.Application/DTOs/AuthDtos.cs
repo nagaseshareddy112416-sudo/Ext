@@ -16,7 +16,8 @@ public record AuthResponse(
     string RefreshToken,
     DateTime ExpiresAt,
     UserProfileDto User,
-    IReadOnlyList<OrganizationSummaryDto> Organizations);
+    IReadOnlyList<OrganizationSummaryDto> Organizations,
+    IReadOnlyList<string>? Permissions = null);
 
 public record UserProfileDto(
     Guid Id,

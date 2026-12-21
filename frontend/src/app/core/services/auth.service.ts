@@ -40,6 +40,7 @@ export interface AuthResponse {
   expiresAt: string;
   user: UserProfile;
   organizations: OrganizationSummary[];
+  permissions?: string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -49,6 +50,7 @@ export class AuthService {
 
   readonly user = signal<UserProfile | null>(this.loadStoredUser());
   readonly organizations = signal<OrganizationSummary[]>(this.loadStoredOrgs());
+  readonly permissions = signal<string[]>(this.loadStoredPerms());
   private readonly storedOrgId = signal<string | null>(localStorage.getItem('reproduce_org_id'));
   readonly isAuthenticated = computed(() => !!this.user() && !!this.getAccessToken());
   readonly activeOrg = computed(() => {
@@ -69,6 +71,10 @@ export class AuthService {
   readonly roleLabel = computed(() => this.isSuperAdmin()
     ? 'Super Admin'
     : (['', 'Org Owner', 'Org Admin', 'Team Lead', 'Tester', 'Developer', 'Viewer'][this.userRole()] || 'Member'));
+
+  hasPermission(perm: string): boolean {
+    return this.isSuperAdmin() || this.permissions().includes(perm);
+  }
 
   getAccessToken(): string | null {
     return localStorage.getItem('reproduce_access_token');
@@ -96,10 +102,14 @@ export class AuthService {
   }
 
   refreshMe() {
-    return this.http.get<ApiResponse<{ user: UserProfile; organizations: OrganizationSummary[] }>>(`${environment.apiUrl}/auth/me`).pipe(
+    return this.http.get<ApiResponse<{ user: UserProfile; organizations: OrganizationSummary[]; permissions?: string[] }>>(`${environment.apiUrl}/auth/me`).pipe(
       tap(res => {
         this.user.set(res.data.user);
         this.organizations.set(res.data.organizations);
+        if (res.data.permissions) {
+          this.permissions.set(res.data.permissions);
+          localStorage.setItem('reproduce_permissions', JSON.stringify(res.data.permissions));
+        }
         localStorage.setItem('reproduce_user', JSON.stringify(res.data.user));
         localStorage.setItem('reproduce_orgs', JSON.stringify(res.data.organizations));
         if (!this.activeOrgId() && res.data.organizations.length > 0) {
@@ -119,8 +129,10 @@ export class AuthService {
     localStorage.removeItem('reproduce_user');
     localStorage.removeItem('reproduce_orgs');
     localStorage.removeItem('reproduce_org_id');
+    localStorage.removeItem('reproduce_permissions');
     this.user.set(null);
     this.organizations.set([]);
+    this.permissions.set([]);
     this.storedOrgId.set(null);
     this.router.navigate(['/login']);
   }
@@ -130,10 +142,19 @@ export class AuthService {
     localStorage.setItem('reproduce_refresh_token', data.refreshToken);
     localStorage.setItem('reproduce_user', JSON.stringify(data.user));
     localStorage.setItem('reproduce_orgs', JSON.stringify(data.organizations));
+    localStorage.setItem('reproduce_permissions', JSON.stringify(data.permissions || []));
     this.user.set(data.user);
     this.organizations.set(data.organizations);
+    this.permissions.set(data.permissions || []);
     const defaultOrg = data.user.defaultOrganizationId ?? data.organizations[0]?.id ?? null;
     if (defaultOrg) this.setActiveOrganization(defaultOrg);
+  }
+
+  private loadStoredPerms(): string[] {
+    try {
+      const raw = localStorage.getItem('reproduce_permissions');
+      return raw ? JSON.parse(raw) : [];
+    } catch { return []; }
   }
 
   private loadStoredUser(): UserProfile | null {

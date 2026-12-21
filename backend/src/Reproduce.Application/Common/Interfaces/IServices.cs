@@ -23,6 +23,13 @@ public interface ITenantAuthorizationService
     Task<IReadOnlyList<Guid>?> GetAuthorizedProjectIdsAsync(Guid organizationId, CancellationToken ct = default);
 }
 
+public interface IPermissionService
+{
+    Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(Guid? organizationId = null, Guid? projectId = null, CancellationToken ct = default);
+    Task EnsurePermissionAsync(string permission, Guid? organizationId = null, Guid? projectId = null, CancellationToken ct = default);
+    Task SeedRolesAndPermissionsAsync(CancellationToken ct = default);
+}
+
 public interface IStorageService
 {
     Task<string> UploadAsync(string path, Stream content, string contentType, CancellationToken ct = default);

@@ -27,14 +27,14 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<ApiResponse<IReadOnlyList<ProjectDto>>>> GetAll([FromQuery] Guid? organizationId, CancellationToken ct)
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<ProjectDto>>>> GetAll([FromQuery] Guid? organizationId, [FromQuery] bool includeArchived = false, CancellationToken ct = default)
     {
         var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
         var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
 
         var query = _db.Projects
             .AsNoTracking()
-            .Where(p => p.OrganizationId == orgId);
+            .Where(p => p.OrganizationId == orgId && (includeArchived || !p.IsArchived));
 
         if (allowedProjectIds is not null)
         {
@@ -201,6 +201,17 @@ public class ProjectsController : ControllerBase
             await _db.SaveChangesAsync(ct);
         }
         return Ok(ApiResponse<object>.Ok(new { removed = true }));
+    }
+
+    [HttpPost("{id:guid}/archive")]
+    public async Task<ActionResult<ApiResponse<object>>> ArchiveProject(Guid id, [FromQuery] bool archived = true, CancellationToken ct = default)
+    {
+        var project = await _db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct)
+                      ?? throw new NotFoundException("Project not found.");
+        await _tenantAuth.EnsureOrganizationAccessAsync(project.OrganizationId, OrganizationRole.Administrator, ct);
+        project.IsArchived = archived;
+        await _db.SaveChangesAsync(ct);
+        return Ok(ApiResponse<object>.Ok(new { project.Id, project.IsArchived }));
     }
 
     private static IReadOnlyList<string> DeserializeList(string? json)

@@ -37,6 +37,11 @@ public interface IApplicationDbContext
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<QaVerificationRun> QaVerificationRuns { get; }
     DbSet<QaVerificationResult> QaVerificationResults { get; }
+    DbSet<Role> Roles { get; }
+    DbSet<Permission> Permissions { get; }
+    DbSet<RolePermission> RolePermissions { get; }
+    DbSet<OrganizationRequest> OrganizationRequests { get; }
+    DbSet<TestingTask> TestingTasks { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);

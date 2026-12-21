@@ -128,7 +128,16 @@ public enum OrganizationStatus
     PendingApproval = 1,
     Active = 2,
     Suspended = 3,
-    Rejected = 4
+    Rejected = 4,
+    UnderReview = 5
+}
+
+public enum TestingTaskStatus
+{
+    Pending = 1,
+    InProgress = 2,
+    UnderReview = 3,
+    Completed = 4
 }
 
 public enum InvitationStatus

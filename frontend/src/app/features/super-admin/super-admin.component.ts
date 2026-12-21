@@ -22,27 +22,46 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
     </app-page-header>
 
     <div class="kpi-grid" *ngIf="dashboard() as d">
-      <app-stat-card label="Organizations" [value]="d.totalOrganizations" tone="accent"></app-stat-card>
+      <app-stat-card label="Total Organizations" [value]="d.totalOrganizations" tone="accent"></app-stat-card>
+      <app-stat-card label="Active Organizations" [value]="d.activeOrganizations" tone="teal"></app-stat-card>
       <app-stat-card label="Pending Approvals" [value]="d.pendingApprovals" [tone]="d.pendingApprovals > 0 ? 'warning' : 'success'"></app-stat-card>
-      <app-stat-card label="Active Orgs" [value]="d.activeOrganizations" tone="teal"></app-stat-card>
+      <app-stat-card label="Suspended Organizations" [value]="d.suspendedOrganizations" [tone]="d.suspendedOrganizations > 0 ? 'error' : 'neutral'"></app-stat-card>
       <app-stat-card label="Total Projects" [value]="d.totalProjects" tone="info"></app-stat-card>
       <app-stat-card label="Total Users" [value]="d.totalUsers" tone="neutral"></app-stat-card>
+      <app-stat-card label="Testing Sessions" [value]="d.totalSessions" tone="info"></app-stat-card>
       <app-stat-card label="Total Bugs" [value]="d.totalBugs" tone="error"></app-stat-card>
     </div>
 
     <div class="tabs">
       <button type="button" class="tab-btn" [class.active]="tab === 'orgs'" (click)="tab = 'orgs'">
-        Organizations &amp; Approvals ({{ orgs().length }})
+        Organizations ({{ orgs().length }})
+      </button>
+      <button type="button" class="tab-btn" [class.active]="tab === 'requests'" (click)="tab = 'requests'">
+        Organization Requests ({{ requests().length }})
       </button>
       <button type="button" class="tab-btn" [class.active]="tab === 'projects'" (click)="tab = 'projects'">
         All Projects ({{ projects().length }})
       </button>
       <button type="button" class="tab-btn" [class.active]="tab === 'users'" (click)="tab = 'users'">
-        Platform Users ({{ users().length }})
+        Users ({{ users().length }})
+      </button>
+      <button type="button" class="tab-btn" [class.active]="tab === 'audit'" (click)="tab = 'audit'">
+        Audit Logs ({{ auditLogs().length }})
       </button>
     </div>
 
     <div class="card" *ngIf="tab === 'orgs'">
+      <div style="display:flex; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+        <input class="input" style="max-width:280px;" [(ngModel)]="orgSearch" placeholder="Search organizations or admin email...">
+        <select class="select" style="max-width:190px;" [(ngModel)]="orgStatusFilter">
+          <option value="">All Statuses</option>
+          <option value="1">Pending Approval</option>
+          <option value="5">Under Review</option>
+          <option value="2">Active / Approved</option>
+          <option value="3">Suspended</option>
+          <option value="4">Rejected</option>
+        </select>
+      </div>
       <app-data-table>
         <thead>
           <tr>
@@ -54,7 +73,7 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let o of orgs()">
+          <tr *ngFor="let o of filteredOrgs()">
             <td>
               <strong>{{ o.name }}</strong>
               <div class="muted mono">{{ o.slug }} · {{ o.createdAt | date:'mediumDate' }}</div>
@@ -79,13 +98,47 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
             </td>
             <td>
               <div class="act-row">
-                <button *ngIf="o.status === 1 || o.status === 4" type="button" class="btn btn-primary btn-xs" (click)="approve(o)">Approve</button>
-                <button *ngIf="o.status === 1" type="button" class="btn btn-danger btn-xs" (click)="reject(o)">Reject</button>
+                <button *ngIf="o.status === 1 || o.status === 5 || o.status === 4" type="button" class="btn btn-primary btn-xs" (click)="approve(o)">Approve</button>
+                <button *ngIf="o.status === 1" type="button" class="btn btn-secondary btn-xs" (click)="review(o)">Review</button>
+                <button *ngIf="o.status === 1 || o.status === 5" type="button" class="btn btn-danger btn-xs" (click)="reject(o)">Reject</button>
                 <button *ngIf="o.status === 2" type="button" class="btn btn-secondary btn-xs" (click)="setStatus(o, 3)">Suspend</button>
-                <button *ngIf="o.status === 3" type="button" class="btn btn-primary btn-xs" (click)="setStatus(o, 2)">Activate</button>
+                <button *ngIf="o.status === 3" type="button" class="btn btn-primary btn-xs" (click)="setStatus(o, 2)">Restore</button>
                 <button type="button" class="btn btn-secondary btn-xs" (click)="switchToOrg(o.id)">Org Dashboard</button>
               </div>
             </td>
+          </tr>
+        </tbody>
+      </app-data-table>
+    </div>
+
+    <div class="card" *ngIf="tab === 'requests'">
+      <app-data-table>
+        <thead>
+          <tr><th>Organization</th><th>Admin</th><th>Submitted</th><th>Status</th><th>Reviewer Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of requests()">
+            <td><strong>{{ r.organizationName }}</strong></td>
+            <td>{{ r.adminName }} <span class="muted">({{ r.adminEmail }})</span></td>
+            <td class="muted">{{ r.createdAt | date:'medium' }}</td>
+            <td><span class="badge" [class.warn]="r.status === 1 || r.status === 5" [class.ok]="r.status === 2" [class.bad]="r.status === 3 || r.status === 4">{{ statusLabel(r.status) }}</span></td>
+            <td class="muted">{{ r.reviewerNotes || '—' }}</td>
+          </tr>
+        </tbody>
+      </app-data-table>
+    </div>
+
+    <div class="card" *ngIf="tab === 'audit'">
+      <app-data-table>
+        <thead>
+          <tr><th>Action</th><th>Entity</th><th>Organization ID</th><th>Timestamp</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let l of auditLogs()">
+            <td><strong>{{ l.action }}</strong></td>
+            <td>{{ l.entityType }}</td>
+            <td class="mono muted">{{ l.organizationId }}</td>
+            <td class="muted">{{ l.createdAt | date:'medium' }}</td>
           </tr>
         </tbody>
       </app-data-table>
@@ -165,14 +218,27 @@ export class SuperAdminComponent implements OnInit {
   private notifs = inject(NotificationService);
   private router = inject(Router);
 
-  tab: 'orgs' | 'projects' | 'users' = 'orgs';
+  tab: 'orgs' | 'requests' | 'projects' | 'users' | 'audit' = 'orgs';
+  orgSearch = '';
+  orgStatusFilter = '';
   dashboard = signal<any>(null);
   orgs = signal<any[]>([]);
+  requests = signal<any[]>([]);
   projects = signal<any[]>([]);
   users = signal<any[]>([]);
+  auditLogs = signal<any[]>([]);
 
   ngOnInit() {
     this.loadAll();
+  }
+
+  filteredOrgs() {
+    const q = this.orgSearch.trim().toLowerCase();
+    return this.orgs().filter(o => {
+      if (this.orgStatusFilter && String(o.status) !== this.orgStatusFilter) return false;
+      if (q && !`${o.name} ${o.slug} ${o.admin?.email || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
   }
 
   loadAll() {
@@ -182,11 +248,25 @@ export class SuperAdminComponent implements OnInit {
     this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/super-admin/organizations`).subscribe({
       next: res => this.orgs.set(res.data || [])
     });
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/super-admin/requests`).subscribe({
+      next: res => this.requests.set(res.data || [])
+    });
     this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/super-admin/projects`).subscribe({
       next: res => this.projects.set(res.data || [])
     });
     this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/super-admin/users`).subscribe({
       next: res => this.users.set(res.data || [])
+    });
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/super-admin/audit-logs`).subscribe({
+      next: res => this.auditLogs.set(res.data || [])
+    });
+  }
+
+  review(o: any) {
+    const notes = prompt(`Review / request info note for ${o.name}:`, 'Please verify domain ownership.') ?? undefined;
+    this.http.post(`${environment.apiUrl}/super-admin/organizations/${o.id}/review`, { reviewerNotes: notes }).subscribe(() => {
+      this.notifs.pushToast('Under Review', `${o.name} marked under review.`, 'info');
+      this.loadAll();
     });
   }
 
@@ -224,7 +304,7 @@ export class SuperAdminComponent implements OnInit {
   }
 
   statusLabel(s: number) {
-    return ['', 'Pending Approval', 'Active', 'Suspended', 'Rejected'][s] || 'Unknown';
+    return ['', 'Pending Approval', 'Approved / Active', 'Suspended', 'Rejected', 'Under Review'][s] || 'Unknown';
   }
 
   roleLabel(r: number) {

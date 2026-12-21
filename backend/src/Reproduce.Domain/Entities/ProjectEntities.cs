@@ -13,6 +13,7 @@ public class Project : TenantEntity, ISoftDeletable
     public string? AllowedDomainsJson { get; set; } // JSON array of authorized domains for recording/breaker
     public string? RedactionRulesJson { get; set; } // Custom field selectors/keys to redact
     public int NextBugSequence { get; set; } = 1;
+    public bool IsArchived { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAt { get; set; }
 

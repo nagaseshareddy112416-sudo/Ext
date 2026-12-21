@@ -69,40 +69,51 @@ import { UserAvatarComponent } from '../shared/ui';
           <div class="nav-label" *ngIf="!collapsed">Core</div>
           <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◈</span>
-            <span class="nav-txt" *ngIf="!collapsed">{{ auth.isDeveloper() ? 'Dev Queue' : 'Overview' }}</span>
+            <span class="nav-txt" *ngIf="!collapsed">Overview</span>
           </a>
-          <a routerLink="/bugs" [queryParams]="auth.isDeveloper() ? { assignedToMe: true } : null"
-             routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+          <a *ngIf="!auth.isAdmin() && !auth.isTeamLead()" routerLink="/tasks" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+            <span class="nav-ic">☑</span>
+            <span class="nav-txt" *ngIf="!collapsed">My Tasks</span>
+          </a>
+          <a routerLink="/bugs" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">⌖</span>
-            <span class="nav-txt" *ngIf="!collapsed">{{ auth.isDeveloper() ? 'Assigned Issues' : 'Issues' }}</span>
+            <span class="nav-txt" *ngIf="!collapsed">Issues</span>
           </a>
           <a routerLink="/sessions" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">▶</span>
             <span class="nav-txt" *ngIf="!collapsed">Recordings</span>
           </a>
+          <a *ngIf="!auth.isAdmin() && !auth.isTeamLead()" routerLink="/bugs" [queryParams]="{ reportedByMe: true }" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+            <span class="nav-ic">⚑</span>
+            <span class="nav-txt" *ngIf="!collapsed">My Reports</span>
+          </a>
         </div>
 
-        <div class="nav-group" *ngIf="!auth.isDeveloper()">
+        <div class="nav-group">
           <div class="nav-label" *ngIf="!collapsed">Testing &amp; BI</div>
           <a routerLink="/testing" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">⚡</span>
             <span class="nav-txt" *ngIf="!collapsed">Input Tester</span>
           </a>
-          <a *ngIf="auth.isAdmin() || auth.isQa()" routerLink="/analytics" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+          <a *ngIf="auth.hasPermission('analytics.project')" routerLink="/analytics" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◔</span>
             <span class="nav-txt" *ngIf="!collapsed">Insights</span>
           </a>
+          <a *ngIf="auth.isTeamLead()" routerLink="/tasks" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+            <span class="nav-ic">☑</span>
+            <span class="nav-txt" *ngIf="!collapsed">Tasks</span>
+          </a>
         </div>
 
-        <div class="nav-group" *ngIf="auth.isAdmin()">
+        <div class="nav-group" *ngIf="auth.isOrgAdmin() || auth.isTeamLead()">
           <div class="nav-label" *ngIf="!collapsed">Workspace</div>
-          <a routerLink="/projects" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+          <a *ngIf="auth.isOrgAdmin()" routerLink="/projects" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◫</span>
             <span class="nav-txt" *ngIf="!collapsed">Projects</span>
           </a>
-          <a routerLink="/teams" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+          <a *ngIf="auth.hasPermission('user.view')" routerLink="/teams" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◎</span>
-            <span class="nav-txt" *ngIf="!collapsed">Team</span>
+            <span class="nav-txt" *ngIf="!collapsed">{{ auth.isOrgAdmin() ? 'Team Management' : 'Team' }}</span>
           </a>
         </div>
 
@@ -110,12 +121,12 @@ import { UserAvatarComponent } from '../shared/ui';
           <div class="nav-label" *ngIf="!collapsed">System</div>
           <a routerLink="/notifications" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">🔔</span>
-            <span class="nav-txt" *ngIf="!collapsed">Alerts</span>
+            <span class="nav-txt" *ngIf="!collapsed">Notifications</span>
             <span class="nav-badge" *ngIf="!collapsed && notifs.unreadCount() > 0">{{ notifs.unreadCount() }}</span>
           </a>
           <a routerLink="/settings" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">⚙</span>
-            <span class="nav-txt" *ngIf="!collapsed">Settings</span>
+            <span class="nav-txt" *ngIf="!collapsed">{{ auth.isOrgAdmin() ? 'Organization Settings' : 'Profile' }}</span>
           </a>
         </div>
         </ng-container>

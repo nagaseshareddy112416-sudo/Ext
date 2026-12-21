@@ -88,6 +88,8 @@ public class TenantAuthorizationService : ITenantAuthorizationService
 
         if (membership.Organization.Status == OrganizationStatus.PendingApproval)
             throw new ForbiddenException("Your organization is pending Super Admin approval.");
+        if (membership.Organization.Status == OrganizationStatus.UnderReview)
+            throw new ForbiddenException("Your organization registration is currently under Super Admin review.");
         if (membership.Organization.Status == OrganizationStatus.Rejected)
             throw new ForbiddenException("Your organization registration was rejected.");
         if (membership.Organization.Status == OrganizationStatus.Suspended)

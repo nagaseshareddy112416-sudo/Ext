@@ -135,6 +135,8 @@ export class AppHeaderComponent {
       teams: 'Team',
       notifications: 'Alerts',
       settings: 'Settings',
+      tasks: 'Tasks',
+      forbidden: 'Access Denied',
       'super-admin': 'Platform Portal'
     };
     const items: BreadcrumbItem[] = [{ label: 'KinetixQA', route: '/dashboard' }];

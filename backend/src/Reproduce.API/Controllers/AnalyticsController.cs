@@ -15,11 +15,13 @@ public class AnalyticsController : ControllerBase
 {
     private readonly IApplicationDbContext _db;
     private readonly ITenantAuthorizationService _tenantAuth;
+    private readonly ICurrentUserService _currentUser;
 
-    public AnalyticsController(IApplicationDbContext db, ITenantAuthorizationService tenantAuth)
+    public AnalyticsController(IApplicationDbContext db, ITenantAuthorizationService tenantAuth, ICurrentUserService currentUser)
     {
         _db = db;
         _tenantAuth = tenantAuth;
+        _currentUser = currentUser;
     }
 
     [HttpGet("dashboard")]
@@ -130,6 +132,115 @@ public class AnalyticsController : ControllerBase
             byBrowser,
             trends,
             recentBugs
+        }));
+    }
+
+    [HttpGet("role-dashboard")]
+    public async Task<ActionResult<ApiResponse<object>>> GetRoleDashboard(
+        [FromQuery] Guid? organizationId,
+        [FromQuery] Guid? projectId,
+        [FromQuery] int days = 30,
+        CancellationToken ct = default)
+    {
+        var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
+        var role = await _tenantAuth.EnsureOrganizationAccessAsync(orgId, null, ct);
+        var userId = _currentUser.UserId!.Value;
+        var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
+        var since = DateTime.UtcNow.AddDays(-Math.Clamp(days, 1, 365));
+
+        var projQuery = _db.Projects.AsNoTracking().Where(p => p.OrganizationId == orgId && !p.IsArchived);
+        var bugQuery = _db.BugReports.AsNoTracking().Where(b => b.OrganizationId == orgId && b.CreatedAt >= since);
+        var sessionQuery = _db.BrowserSessions.AsNoTracking().Where(s => s.OrganizationId == orgId && s.StartedAt >= since);
+        var runQuery = _db.TestRuns.AsNoTracking().Where(r => r.OrganizationId == orgId && r.CreatedAt >= since);
+        var taskQuery = _db.TestingTasks.AsNoTracking().Where(t => t.OrganizationId == orgId);
+
+        if (projectId.HasValue)
+        {
+            await _tenantAuth.EnsureProjectAccessAsync(projectId.Value, null, ct);
+            projQuery = projQuery.Where(p => p.Id == projectId.Value);
+            bugQuery = bugQuery.Where(b => b.ProjectId == projectId.Value);
+            sessionQuery = sessionQuery.Where(s => s.ProjectId == projectId.Value);
+            runQuery = runQuery.Where(r => r.ProjectId == projectId.Value);
+            taskQuery = taskQuery.Where(t => t.ProjectId == projectId.Value);
+        }
+        else if (allowedProjectIds is not null)
+        {
+            projQuery = projQuery.Where(p => allowedProjectIds.Contains(p.Id));
+            bugQuery = bugQuery.Where(b => allowedProjectIds.Contains(b.ProjectId));
+            sessionQuery = sessionQuery.Where(s => allowedProjectIds.Contains(s.ProjectId));
+            runQuery = runQuery.Where(r => allowedProjectIds.Contains(r.ProjectId));
+            taskQuery = taskQuery.Where(t => allowedProjectIds.Contains(t.ProjectId));
+        }
+
+        if (role <= OrganizationRole.Administrator)
+        {
+            var totalProjects = await _db.Projects.CountAsync(p => p.OrganizationId == orgId, ct);
+            var activeProjects = await _db.Projects.CountAsync(p => p.OrganizationId == orgId && !p.IsArchived, ct);
+            var totalTeamMembers = await _db.OrganizationMembers.CountAsync(m => m.OrganizationId == orgId && m.IsActive, ct);
+            var bugs = await bugQuery.Select(b => b.Status).ToListAsync(ct);
+            var sessions = await sessionQuery.CountAsync(ct);
+            var runs = await runQuery.Select(r => new { r.TotalCases, r.PassedCount }).ToListAsync(ct);
+            var totalCases = runs.Sum(r => r.TotalCases);
+            var progressPct = totalCases > 0 ? Math.Round(runs.Sum(r => r.PassedCount) * 100.0 / totalCases, 1) : 0.0;
+
+            return Ok(ApiResponse<object>.Ok(new
+            {
+                roleKey = "org_admin",
+                totalProjects,
+                activeProjects,
+                totalTeamMembers,
+                totalBugs = bugs.Count,
+                openBugs = bugs.Count(s => s != BugStatus.Closed && s != BugStatus.Verified),
+                resolvedBugs = bugs.Count(s => s == BugStatus.Fixed || s == BugStatus.Verified || s == BugStatus.Closed),
+                testingSessions = sessions,
+                overallTestingProgressPct = progressPct
+            }));
+        }
+
+        if (role == OrganizationRole.QaLead)
+        {
+            var assignedProjects = await projQuery.CountAsync(ct);
+            var projIds = await projQuery.Select(p => p.Id).ToListAsync(ct);
+            var assignedTeamMembers = await _db.ProjectMembers.AsNoTracking()
+                .Where(pm => projIds.Contains(pm.ProjectId))
+                .Select(pm => pm.UserId)
+                .Distinct()
+                .CountAsync(ct);
+            var runs = await runQuery.Select(r => new { r.TotalCases, r.PassedCount, r.FailedCount }).ToListAsync(ct);
+            var totalTestCases = runs.Sum(r => r.TotalCases);
+            var completedTests = runs.Sum(r => r.PassedCount + r.FailedCount);
+            var pendingTests = await taskQuery.CountAsync(t => t.Status != TestingTaskStatus.Completed, ct);
+            var bugs = await bugQuery.Select(b => b.Status).ToListAsync(ct);
+
+            return Ok(ApiResponse<object>.Ok(new
+            {
+                roleKey = "team_lead",
+                assignedProjects,
+                assignedTeamMembers,
+                totalTestCases,
+                completedTests,
+                pendingTests,
+                openBugs = bugs.Count(s => s == BugStatus.New || s == BugStatus.Assigned || s == BugStatus.InProgress || s == BugStatus.Reopened),
+                bugsUnderReview = bugs.Count(s => s == BugStatus.ReadyForVerification || s == BugStatus.Reproduced),
+                resolvedBugs = bugs.Count(s => s == BugStatus.Fixed || s == BugStatus.Verified || s == BugStatus.Closed)
+            }));
+        }
+
+        // Employee / Tester
+        var myTasks = await taskQuery.Where(t => t.AssignedToUserId == userId).Select(t => t.Status).ToListAsync(ct);
+        var myBugs = await bugQuery.Where(b => b.ReporterId == userId).Select(b => b.Status).ToListAsync(ct);
+        var mySessions = await sessionQuery.Where(s => s.UserId == userId).CountAsync(ct);
+
+        return Ok(ApiResponse<object>.Ok(new
+        {
+            roleKey = "tester",
+            myAssignedTasks = myTasks.Count,
+            completedTasks = myTasks.Count(s => s == TestingTaskStatus.Completed),
+            pendingTasks = myTasks.Count(s => s != TestingTaskStatus.Completed),
+            myBugReports = myBugs.Count,
+            bugsUnderReview = myBugs.Count(s => s == BugStatus.ReadyForVerification || s == BugStatus.New || s == BugStatus.Assigned),
+            approvedBugs = myBugs.Count(s => s == BugStatus.Verified || s == BugStatus.Fixed || s == BugStatus.Closed),
+            myTestingSessions = mySessions
         }));
     }
 

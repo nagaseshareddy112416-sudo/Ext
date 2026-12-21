@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Reproduce.Application.Common.Interfaces;
 using Reproduce.Application.Common.Models;
 using Reproduce.Application.DTOs;
+using Reproduce.Domain.Common;
 using Reproduce.Domain.Entities;
 using Reproduce.Domain.Enums;
 using Reproduce.Infrastructure.Security;
@@ -93,6 +94,15 @@ public class AuthController : ControllerBase
             _db.OrganizationMembers.Add(member);
             _db.Projects.Add(defaultProject);
             _db.Environments.Add(stagingEnv);
+            _db.OrganizationRequests.Add(new OrganizationRequest
+            {
+                Organization = org,
+                RequestedByUser = user,
+                OrganizationName = org.Name,
+                AdminEmail = user.Email,
+                AdminName = user.FullName,
+                Status = OrganizationStatus.PendingApproval
+            });
             orgSummaries.Add(new OrganizationSummaryDto(org.Id, org.Name, org.Slug, OrganizationRole.Owner, org.PlanTier, org.Status, org.RejectionReason));
         }
 
@@ -139,7 +149,8 @@ public class AuthController : ControllerBase
             refreshToken,
             expiresAt,
             MapProfile(user, pref),
-            orgSummaries), createdOrg is not null
+            orgSummaries,
+            GetPermissions(user, orgSummaries)), createdOrg is not null
                 ? "Registration submitted. Your organization is pending Super Admin approval."
                 : "Registration successful."));
     }
@@ -218,7 +229,8 @@ public class AuthController : ControllerBase
             newRefresh,
             expiresAt,
             MapProfile(tokenEntity.User, tokenEntity.User.Preference),
-            orgs)));
+            orgs,
+            GetPermissions(tokenEntity.User, orgs))));
     }
 
     [HttpPost("logout")]
@@ -297,7 +309,7 @@ public class AuthController : ControllerBase
 
         var orgs = await GetUserOrganizationsAsync(user, ct);
 
-        return Ok(ApiResponse<object>.Ok(new { user = MapProfile(user, user.Preference), organizations = orgs }));
+        return Ok(ApiResponse<object>.Ok(new { user = MapProfile(user, user.Preference), organizations = orgs, permissions = GetPermissions(user, orgs) }));
     }
 
     [HttpPut("profile")]
@@ -364,6 +376,13 @@ public class AuthController : ControllerBase
         return user.Memberships
             .Select(m => new OrganizationSummaryDto(m.OrganizationId, m.Organization.Name, m.Organization.Slug, m.Role, m.Organization.PlanTier, m.Organization.Status, m.Organization.RejectionReason))
             .ToList();
+    }
+
+    private static IReadOnlyList<string> GetPermissions(User user, List<OrganizationSummaryDto> orgs)
+    {
+        var role = orgs.FirstOrDefault()?.Role ?? OrganizationRole.Tester;
+        var key = PermissionCatalog.MapRoleKey(role, user.IsSuperAdmin);
+        return PermissionCatalog.GetPermissionsForRoleKey(key);
     }
 
     private static UserProfileDto MapProfile(User u, UserPreference? p) => new(

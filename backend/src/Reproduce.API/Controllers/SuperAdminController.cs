@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Reproduce.Application.Common.Interfaces;
 using Reproduce.Application.Common.Models;
+using Reproduce.Domain.Entities;
 using Reproduce.Domain.Enums;
+using Reproduce.Infrastructure.Services;
 
 namespace Reproduce.API.Controllers;
 
@@ -16,20 +18,24 @@ public class SuperAdminController : ControllerBase
     private readonly ICurrentUserService _currentUser;
     private readonly ITenantAuthorizationService _tenantAuth;
     private readonly INotificationDispatcher _notifications;
+    private readonly IAuditService _audit;
 
     public SuperAdminController(
         IApplicationDbContext db,
         ICurrentUserService currentUser,
         ITenantAuthorizationService tenantAuth,
-        INotificationDispatcher notifications)
+        INotificationDispatcher notifications,
+        IAuditService audit)
     {
         _db = db;
         _currentUser = currentUser;
         _tenantAuth = tenantAuth;
         _notifications = notifications;
+        _audit = audit;
     }
 
     public record RejectOrganizationRequest(string? Reason);
+    public record ReviewOrganizationRequest(string? ReviewerNotes);
     public record UpdateOrganizationStatusRequest(OrganizationStatus Status);
 
     [HttpGet("dashboard")]
@@ -109,7 +115,15 @@ public class SuperAdminController : ControllerBase
         org.RejectionReason = null;
         org.ApprovedAt = DateTime.UtcNow;
         org.ApprovedByUserId = _currentUser.UserId;
+        var reqRecord = await _db.OrganizationRequests.FirstOrDefaultAsync(r => r.OrganizationId == id, ct);
+        if (reqRecord is not null)
+        {
+            reqRecord.Status = OrganizationStatus.Active;
+            reqRecord.ReviewedByUserId = _currentUser.UserId;
+            reqRecord.ReviewedAt = DateTime.UtcNow;
+        }
         await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(id, _currentUser.UserId, "OrganizationApproved", "Organization", id, null, ct);
 
         var ownerId = await _db.OrganizationMembers.AsNoTracking()
             .Where(m => m.OrganizationId == id && m.Role == OrganizationRole.Owner)
@@ -136,9 +150,67 @@ public class SuperAdminController : ControllerBase
 
         org.Status = OrganizationStatus.Rejected;
         org.RejectionReason = string.IsNullOrWhiteSpace(req?.Reason) ? "Registration rejected by Super Admin." : req!.Reason.Trim();
+        var reqRecord = await _db.OrganizationRequests.FirstOrDefaultAsync(r => r.OrganizationId == id, ct);
+        if (reqRecord is not null)
+        {
+            reqRecord.Status = OrganizationStatus.Rejected;
+            reqRecord.ReviewerNotes = org.RejectionReason;
+            reqRecord.ReviewedByUserId = _currentUser.UserId;
+            reqRecord.ReviewedAt = DateTime.UtcNow;
+        }
         await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(id, _currentUser.UserId, "OrganizationRejected", "Organization", id, null, ct);
 
         return Ok(ApiResponse<object>.Ok(new { org.Id, org.Status, org.RejectionReason }, "Organization rejected."));
+    }
+
+    [HttpPost("organizations/{id:guid}/review")]
+    public async Task<ActionResult<ApiResponse<object>>> ReviewOrganization(Guid id, [FromBody] ReviewOrganizationRequest? req, CancellationToken ct)
+    {
+        await _tenantAuth.EnsureSuperAdminAsync(ct);
+        var org = await _db.Organizations.FirstOrDefaultAsync(o => o.Id == id, ct)
+                  ?? throw new NotFoundException("Organization not found.");
+
+        org.Status = OrganizationStatus.UnderReview;
+        var reqRecord = await _db.OrganizationRequests.FirstOrDefaultAsync(r => r.OrganizationId == id, ct);
+        if (reqRecord is not null)
+        {
+            reqRecord.Status = OrganizationStatus.UnderReview;
+            reqRecord.ReviewerNotes = req?.ReviewerNotes?.Trim();
+            reqRecord.ReviewedByUserId = _currentUser.UserId;
+            reqRecord.ReviewedAt = DateTime.UtcNow;
+        }
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(id, _currentUser.UserId, "OrganizationUnderReview", "Organization", id, null, ct);
+
+        return Ok(ApiResponse<object>.Ok(new { org.Id, org.Status }, "Organization marked under review."));
+    }
+
+    [HttpGet("requests")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<object>>>> GetRequests(CancellationToken ct)
+    {
+        await _tenantAuth.EnsureSuperAdminAsync(ct);
+        var reqs = await _db.OrganizationRequests.AsNoTracking()
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => (object)new
+            {
+                r.Id, r.OrganizationId, r.OrganizationName, r.AdminEmail, r.AdminName,
+                r.Status, r.Notes, r.ReviewerNotes, r.ReviewedAt, r.CreatedAt
+            })
+            .ToListAsync(ct);
+        return Ok(ApiResponse<IReadOnlyList<object>>.Ok(reqs));
+    }
+
+    [HttpGet("audit-logs")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<object>>>> GetPlatformAuditLogs(CancellationToken ct)
+    {
+        await _tenantAuth.EnsureSuperAdminAsync(ct);
+        var logs = await _db.AuditLogs.AsNoTracking()
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(100)
+            .Select(a => (object)new { a.Id, a.OrganizationId, a.UserId, a.Action, a.EntityType, a.EntityId, a.IpAddress, a.CreatedAt })
+            .ToListAsync(ct);
+        return Ok(ApiResponse<IReadOnlyList<object>>.Ok(logs));
     }
 
     [HttpPost("organizations/{id:guid}/status")]

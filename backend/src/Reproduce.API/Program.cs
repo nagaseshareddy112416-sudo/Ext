@@ -221,9 +221,71 @@ using (var scope = app.Services.CreateScope())
             );
             CREATE UNIQUE INDEX IF NOT EXISTS ix_project_members_project_user ON project_members(""ProjectId"", ""UserId"");
 
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS ""IsArchived"" boolean NOT NULL DEFAULT false;
+
+            CREATE TABLE IF NOT EXISTS roles (
+                ""Id"" uuid PRIMARY KEY,
+                ""Key"" text NOT NULL UNIQUE,
+                ""Name"" text NOT NULL,
+                ""Description"" text NOT NULL,
+                ""Scope"" text NOT NULL,
+                ""IsSystem"" boolean NOT NULL DEFAULT true,
+                ""CreatedAt"" timestamp with time zone NOT NULL,
+                ""UpdatedAt"" timestamp with time zone NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS permissions (
+                ""Id"" uuid PRIMARY KEY,
+                ""Key"" text NOT NULL UNIQUE,
+                ""Category"" text NOT NULL,
+                ""Description"" text NOT NULL,
+                ""CreatedAt"" timestamp with time zone NOT NULL,
+                ""UpdatedAt"" timestamp with time zone NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS role_permissions (
+                ""Id"" uuid PRIMARY KEY,
+                ""RoleId"" uuid NOT NULL REFERENCES roles(""Id"") ON DELETE CASCADE,
+                ""PermissionId"" uuid NOT NULL REFERENCES permissions(""Id"") ON DELETE CASCADE,
+                ""CreatedAt"" timestamp with time zone NOT NULL,
+                ""UpdatedAt"" timestamp with time zone NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ix_role_permissions_role_perm ON role_permissions(""RoleId"", ""PermissionId"");
+            CREATE TABLE IF NOT EXISTS organization_requests (
+                ""Id"" uuid PRIMARY KEY,
+                ""OrganizationId"" uuid NOT NULL REFERENCES organizations(""Id"") ON DELETE CASCADE,
+                ""RequestedByUserId"" uuid NOT NULL REFERENCES users(""Id"") ON DELETE CASCADE,
+                ""OrganizationName"" text NOT NULL,
+                ""AdminEmail"" text NOT NULL,
+                ""AdminName"" text NOT NULL,
+                ""Status"" integer NOT NULL,
+                ""Notes"" text NULL,
+                ""ReviewerNotes"" text NULL,
+                ""ReviewedByUserId"" uuid NULL,
+                ""ReviewedAt"" timestamp with time zone NULL,
+                ""CreatedAt"" timestamp with time zone NOT NULL,
+                ""UpdatedAt"" timestamp with time zone NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS testing_tasks (
+                ""Id"" uuid PRIMARY KEY,
+                ""OrganizationId"" uuid NOT NULL,
+                ""ProjectId"" uuid NOT NULL REFERENCES projects(""Id"") ON DELETE CASCADE,
+                ""Title"" text NOT NULL,
+                ""Description"" text NULL,
+                ""AssignedToUserId"" uuid NOT NULL REFERENCES users(""Id"") ON DELETE RESTRICT,
+                ""AssignedByUserId"" uuid NOT NULL REFERENCES users(""Id"") ON DELETE RESTRICT,
+                ""Status"" integer NOT NULL DEFAULT 1,
+                ""Priority"" integer NOT NULL DEFAULT 3,
+                ""DueDate"" timestamp with time zone NULL,
+                ""CompletedAt"" timestamp with time zone NULL,
+                ""CreatedAt"" timestamp with time zone NOT NULL,
+                ""UpdatedAt"" timestamp with time zone NOT NULL
+            );
+
             UPDATE users SET ""IsSuperAdmin"" = true WHERE lower(""Email"") = 'admin@gmail.com' AND ""IsSuperAdmin"" = false;
         ");
     }
+
+    var permService = scope.ServiceProvider.GetRequiredService<IPermissionService>();
+    await permService.SeedRolesAndPermissionsAsync();
 }
 
 // Security headers

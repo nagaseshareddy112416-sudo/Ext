@@ -88,13 +88,46 @@ Chart.register(...registerables);
     <app-error-state *ngIf="error()" title="Could not load dashboard metrics" [message]="error()!" (retry)="loadDashboard()"></app-error-state>
     <app-loading-skeleton *ngIf="loading() && !data()" [rows]="4" [height]="54"></app-loading-skeleton>
 
+    <ng-container *ngIf="roleDash() as rd">
+      <div class="kpi-grid" *ngIf="rd.roleKey === 'org_admin'">
+        <app-stat-card label="Total Projects" [value]="rd.totalProjects" tone="accent"></app-stat-card>
+        <app-stat-card label="Active Projects" [value]="rd.activeProjects" tone="teal"></app-stat-card>
+        <app-stat-card label="Team Members" [value]="rd.totalTeamMembers" tone="info"></app-stat-card>
+        <app-stat-card label="Total Bugs" [value]="rd.totalBugs" tone="neutral"></app-stat-card>
+        <app-stat-card label="Open Bugs" [value]="rd.openBugs" tone="warning"></app-stat-card>
+        <app-stat-card label="Resolved Bugs" [value]="rd.resolvedBugs" tone="success"></app-stat-card>
+        <app-stat-card label="Testing Sessions" [value]="rd.testingSessions" tone="info"></app-stat-card>
+        <app-stat-card label="Testing Progress" [value]="rd.overallTestingProgressPct + '%'" tone="teal"></app-stat-card>
+      </div>
+
+      <div class="kpi-grid" *ngIf="rd.roleKey === 'team_lead'">
+        <app-stat-card label="Assigned Projects" [value]="rd.assignedProjects" tone="accent"></app-stat-card>
+        <app-stat-card label="Assigned Members" [value]="rd.assignedTeamMembers" tone="info"></app-stat-card>
+        <app-stat-card label="Total Test Cases" [value]="rd.totalTestCases" tone="neutral"></app-stat-card>
+        <app-stat-card label="Completed Tests" [value]="rd.completedTests" tone="teal"></app-stat-card>
+        <app-stat-card label="Pending Tasks" [value]="rd.pendingTests" tone="warning"></app-stat-card>
+        <app-stat-card label="Open Bugs" [value]="rd.openBugs" tone="error"></app-stat-card>
+        <app-stat-card label="Under Review" [value]="rd.bugsUnderReview" tone="accent"></app-stat-card>
+        <app-stat-card label="Resolved Bugs" [value]="rd.resolvedBugs" tone="success"></app-stat-card>
+      </div>
+
+      <div class="kpi-grid" *ngIf="rd.roleKey === 'tester'">
+        <app-stat-card label="My Assigned Tasks" [value]="rd.myAssignedTasks" tone="accent"></app-stat-card>
+        <app-stat-card label="Completed Tasks" [value]="rd.completedTasks" tone="success"></app-stat-card>
+        <app-stat-card label="Pending Tasks" [value]="rd.pendingTasks" tone="warning"></app-stat-card>
+        <app-stat-card label="My Bug Reports" [value]="rd.myBugReports" tone="info"></app-stat-card>
+        <app-stat-card label="Under Review" [value]="rd.bugsUnderReview" tone="accent"></app-stat-card>
+        <app-stat-card label="Approved Bugs" [value]="rd.approvedBugs" tone="teal"></app-stat-card>
+        <app-stat-card label="My Sessions" [value]="rd.myTestingSessions" tone="neutral"></app-stat-card>
+      </div>
+    </ng-container>
+
     <ng-container *ngIf="data() as d">
-      <div class="kpi-grid">
+      <div class="kpi-grid" *ngIf="!roleDash()">
         <app-stat-card label="Total Bugs" [value]="d.kpis.totalBugs ?? (d.kpis.openBugs + d.kpis.fixedBugs)" hint="In selected window" tone="neutral"></app-stat-card>
         <app-stat-card label="Open Bugs" [value]="d.kpis.openBugs" hint="Active triage queue" tone="warning"></app-stat-card>
         <app-stat-card label="Critical Bugs" [value]="d.kpis.criticalBugs" hint="Immediate attention" tone="error"></app-stat-card>
         <app-stat-card label="Reproduced" [value]="d.kpis.reproducedBugs" hint="Confirmed via Replay" tone="accent"></app-stat-card>
-        <app-stat-card label="Recorded Sessions" [value]="d.kpis.totalSessions" hint="Extension captures" tone="info" *ngIf="false"></app-stat-card>
         <app-stat-card label="Breaker Pass Rate" [value]="d.kpis.testPassRate + '%'" [hint]="recentRuns().length + ' recent test runs'" tone="teal"></app-stat-card>
       </div>
 
@@ -218,6 +251,7 @@ export class DashboardComponent implements OnInit {
   @ViewChild('sevCanvas') sevCanvas!: ElementRef<HTMLCanvasElement>;
 
   data = signal<any>(null);
+  roleDash = signal<any>(null);
   projects = signal<any[]>([]);
   recentSessions = signal<any[]>([]);
   recentRuns = signal<any[]>([]);
@@ -280,6 +314,9 @@ export class DashboardComponent implements OnInit {
     if (this.selectedProjectId) params = params.set('projectId', this.selectedProjectId);
     if (this.selectedSeverity) params = params.set('severity', this.selectedSeverity);
 
+    this.http.get<ApiResponse<any>>(`${environment.apiUrl}/analytics/role-dashboard`, { params }).subscribe({
+      next: res => this.roleDash.set(res.data)
+    });
     this.http.get<ApiResponse<any>>(`${environment.apiUrl}/analytics/dashboard`, { params }).subscribe({
       next: res => {
         this.loading.set(false);

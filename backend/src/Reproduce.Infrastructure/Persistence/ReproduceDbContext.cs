@@ -41,6 +41,11 @@ public class ReproduceDbContext : DbContext, IApplicationDbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<QaVerificationRun> QaVerificationRuns => Set<QaVerificationRun>();
     public DbSet<QaVerificationResult> QaVerificationResults => Set<QaVerificationResult>();
+    public DbSet<Role> Roles => Set<Role>();
+    public DbSet<Permission> Permissions => Set<Permission>();
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<OrganizationRequest> OrganizationRequests => Set<OrganizationRequest>();
+    public DbSet<TestingTask> TestingTasks => Set<TestingTask>();
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default)
         => Database.BeginTransactionAsync(cancellationToken);
@@ -326,6 +331,44 @@ public class ReproduceDbContext : DbContext, IApplicationDbContext
             e.ToTable("qa_verification_results");
             e.HasIndex(x => new { x.QaVerificationRunId, x.Category });
             e.HasOne(x => x.QaVerificationRun).WithMany(r => r.Results).HasForeignKey(x => x.QaVerificationRunId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Role>(e =>
+        {
+            e.ToTable("roles");
+            e.HasIndex(x => x.Key).IsUnique();
+        });
+
+        modelBuilder.Entity<Permission>(e =>
+        {
+            e.ToTable("permissions");
+            e.HasIndex(x => x.Key).IsUnique();
+        });
+
+        modelBuilder.Entity<RolePermission>(e =>
+        {
+            e.ToTable("role_permissions");
+            e.HasIndex(x => new { x.RoleId, x.PermissionId }).IsUnique();
+            e.HasOne(x => x.Role).WithMany(r => r.RolePermissions).HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Permission).WithMany(p => p.RolePermissions).HasForeignKey(x => x.PermissionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrganizationRequest>(e =>
+        {
+            e.ToTable("organization_requests");
+            e.HasIndex(x => x.OrganizationId);
+            e.HasIndex(x => x.Status);
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.RequestedByUser).WithMany().HasForeignKey(x => x.RequestedByUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TestingTask>(e =>
+        {
+            e.ToTable("testing_tasks");
+            e.HasIndex(x => new { x.OrganizationId, x.ProjectId, x.AssignedToUserId });
+            e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.AssignedToUser).WithMany().HasForeignKey(x => x.AssignedToUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.AssignedByUser).WithMany().HasForeignKey(x => x.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
