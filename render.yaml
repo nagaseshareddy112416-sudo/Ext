@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: reproduce-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Supabase__Url
+        sync: false
+      - key: Supabase__ServiceRoleKey
+        sync: false
+      - key: Supabase__StorageBucket
+        value: reproduce-artifacts
+      - key: Jwt__SigningKey
+        generateValue: true
+      - key: Cors__AllowedOrigins
+        value: https://*.vercel.app

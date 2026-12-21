@@ -1,0 +1,549 @@
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { environment } from '../../../environments/environment';
+import { ApiResponse } from '../../core/services/auth.service';
+import { NotificationService } from '../../core/services/notification.service';
+import {
+  DataTableComponent,
+  EmptyStateComponent,
+  LoadingSkeletonComponent,
+  PageHeaderComponent,
+  SearchInputComponent
+} from '../../shared/ui';
+
+@Component({
+  selector: 'app-breaker-testing',
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    PageHeaderComponent,
+    SearchInputComponent,
+    DataTableComponent,
+    EmptyStateComponent,
+    LoadingSkeletonComponent
+  ],
+  template: `
+    <app-page-header
+      eyebrow="Universal Field Discovery &amp; Intelligent Input Engine"
+      title="Field Testing Studio"
+      subtitle="Auto-discover every form control, inspect constraints, and run boundary, length, and validation matrices safely">
+    </app-page-header>
+
+    <div class="card">
+      <div class="grid-4">
+        <div>
+          <label>Project</label>
+          <select class="select" [(ngModel)]="projectId" (ngModelChange)="onProjectChange()">
+            <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }}</option>
+          </select>
+        </div>
+        <div>
+          <label>Environment (Non-Production)</label>
+          <select class="select" [(ngModel)]="environmentId">
+            <option *ngFor="let e of environments()" [value]="e.id">{{ e.name }} ({{ e.baseUrl }})</option>
+          </select>
+        </div>
+        <div>
+          <label>Target Form URL</label>
+          <input class="input" [(ngModel)]="targetUrl" placeholder="https://staging.example.com/form">
+        </div>
+        <div>
+          <label>Execution Mode</label>
+          <select class="select" [(ngModel)]="mode">
+            <option [ngValue]="1">Quick Scan</option>
+            <option [ngValue]="2">Full Field Scan</option>
+            <option [ngValue]="3">Boundary Testing</option>
+            <option [ngValue]="4">Input Type Compatibility</option>
+            <option [ngValue]="5">Length Testing (10 - 1,000)</option>
+            <option [ngValue]="6">Validation Testing</option>
+            <option [ngValue]="7">Stress Testing (up to 10,000)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="prelogin-box" *ngIf="usePreLogin">
+        <div class="grid-3">
+          <div>
+            <label>Login URL (optional — auto-detects redirect if blank)</label>
+            <input class="input" [(ngModel)]="preLoginUrl" placeholder="https://huddle.clove.build/login">
+          </div>
+          <div>
+            <label>QA Test User ID / Email</label>
+            <input class="input" [(ngModel)]="preLoginUsername" placeholder="qa.tester@example.com">
+          </div>
+          <div>
+            <label>QA Test Password</label>
+            <input class="input" type="password" [(ngModel)]="preLoginPassword" placeholder="••••••••">
+          </div>
+        </div>
+        <div class="prelogin-note">In-memory for this Playwright session only — never saved to the database.</div>
+      </div>
+
+      <div class="controls-bar">
+        <div class="chks">
+          <label class="chk">
+            <input type="checkbox" [(ngModel)]="confirmAuthorized">
+            Authorized non-production target
+          </label>
+          <label class="chk">
+            <input type="checkbox" [(ngModel)]="runCombinations">
+            Test multi-field combinations
+          </label>
+          <label class="chk">
+            <input type="checkbox" [(ngModel)]="usePreLogin">
+            Requires Login (QA Test Account)
+          </label>
+          <label class="chk" *ngIf="mode === 7">
+            <input type="checkbox" [(ngModel)]="confirmStressTest">
+            Confirm stress payloads (5,000–10,000 chars)
+          </label>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-secondary" (click)="discoverFields()" [disabled]="discovering() || !environmentId || !targetUrl">
+            {{ discovering() ? 'Scanning Page...' : '1. Discover Fields' }}
+          </button>
+          <button class="btn btn-primary" (click)="runUniversalTests()" [disabled]="running() || !confirmAuthorized || !environmentId || !targetUrl || (mode === 7 && !confirmStressTest)">
+            {{ running() ? 'Testing Fields...' : '2. Run Field Tests' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="studio-grid" [class.report-only]="discoveredFields().length === 0 && activeRun()" *ngIf="discoveredFields().length > 0 || activeRun()">
+      <!-- Left Panel: Field Explorer -->
+      <div class="card explorer-col" *ngIf="discoveredFields().length > 0">
+        <div class="sec-head">
+          <h3 class="section-heading">Field Explorer ({{ discoveredFields().length }})</h3>
+          <button class="link-btn" (click)="toggleAllFields()">
+            {{ selectedSelectors().length === discoveredFields().length ? 'Clear' : 'Select All' }}
+          </button>
+        </div>
+
+        <app-search-input [(value)]="fieldSearch" placeholder="Filter fields..."></app-search-input>
+
+        <div class="filter-pills">
+          <button type="button" class="pill-btn" [class.active]="reqFilter === 'all'" (click)="reqFilter = 'all'">All ({{ discoveredFields().length }})</button>
+          <button type="button" class="pill-btn" [class.active]="reqFilter === 'req'" (click)="reqFilter = 'req'">Required ({{ requiredFields().length }})</button>
+          <button type="button" class="pill-btn" [class.active]="reqFilter === 'opt'" (click)="reqFilter = 'opt'">Optional ({{ optionalFields().length }})</button>
+        </div>
+
+        <div class="field-list">
+          <div class="field-item card-secondary" *ngFor="let f of filteredDiscoveredFields()"
+               [class.focused]="focusedField()?.selector === f.selector"
+               (click)="focusedField.set(f)">
+            <input type="checkbox" [checked]="isSelected(f.selector)" (click)="$event.stopPropagation()" (change)="toggleField(f.selector)">
+            <div class="field-meta">
+              <div class="field-title">
+                <span class="type-ic mono">{{ typeIcon(f.semanticType) }}</span>
+                <strong>{{ f.label }}</strong>
+                <span class="badge teal">{{ f.semanticType }}</span>
+                <span class="badge error" *ngIf="f.isRequired">Required</span>
+              </div>
+              <div class="mono sub">{{ f.selector }} · html={{ f.htmlType }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center Panel: Selected Field Inspector & Test Matrix -->
+      <div class="card inspector-col" *ngIf="discoveredFields().length > 0">
+        <div class="sec-head">
+          <h3 class="section-heading">Field Inspector</h3>
+          <span class="badge accent" *ngIf="focusedField() as ff">{{ ff.semanticType }}</span>
+        </div>
+
+        <ng-container *ngIf="focusedField() as ff; else selectHint">
+          <div class="card-secondary" style="margin-bottom:12px;">
+            <div class="card-heading">{{ ff.label }}</div>
+            <div class="mono sub">{{ ff.selector }}</div>
+            <div class="summary-pills" style="margin-top:8px;">
+              <span class="badge" [ngClass]="ff.isRequired ? 'error' : 'neutral'">{{ ff.isRequired ? 'Required' : 'Optional' }}</span>
+              <span class="badge info">html={{ ff.htmlType }}</span>
+              <span class="badge neutral" *ngIf="ff.minLength">minlen={{ ff.minLength }}</span>
+              <span class="badge neutral" *ngIf="ff.maxLength">maxlen={{ ff.maxLength }}</span>
+              <span class="badge neutral" *ngIf="ff.pattern">pattern</span>
+            </div>
+          </div>
+
+          <div class="card-secondary">
+            <div class="card-heading" style="margin-bottom:6px;">Active Test Matrix</div>
+            <div class="matrix-tags">
+              <span class="badge neutral">Input Compatibility</span>
+              <span class="badge neutral">Text Length (1–1,000)</span>
+              <span class="badge neutral">Boundary Values</span>
+              <span class="badge neutral">Unicode &amp; Special Chars</span>
+              <span class="badge neutral">Client vs Server Validation</span>
+            </div>
+          </div>
+        </ng-container>
+        <ng-template #selectHint>
+          <app-empty-state title="Select a field" description="Click any control in Field Explorer to inspect HTML constraints and test coverage."></app-empty-state>
+        </ng-template>
+      </div>
+
+      <!-- Right Panel: Live Results & Drill-Down -->
+      <div id="fieldReportAnchor" class="results-col" *ngIf="activeRun() as run">
+        <div class="card">
+          <div class="sec-head">
+            <div>
+              <h3 class="section-heading">Field Testing Report — <span class="mono">{{ run.targetUrl }}</span></h3>
+              <div class="summary-pills">
+                <span class="badge neutral">Fields: {{ run.discoveredCount }}</span>
+                <span class="badge error" *ngIf="discoveredFields().length > 0">Required: {{ requiredFields().length }}</span>
+                <span class="badge neutral" *ngIf="discoveredFields().length > 0">Optional: {{ optionalFields().length }}</span>
+                <span class="badge success">Passed: {{ run.passedCount }}</span>
+                <span class="badge error">Failed: {{ run.failedCount }}</span>
+                <span class="badge warning">Validation: {{ run.validationIssueCount }}</span>
+                <span class="badge accent">Warnings: {{ run.warningCount }}</span>
+              </div>
+            </div>
+            <a class="btn btn-secondary btn-sm" [href]="exportUrl(run.id)" target="_blank">Export CSV</a>
+          </div>
+
+          <div class="card-secondary" style="margin-bottom:12px;" *ngIf="discoveredFields().length > 0">
+            <div class="rules-grid">
+              <div><span class="r-lbl">Required ({{ requiredFields().length }}):</span> <span class="mono">{{ requiredFieldNames() || 'None' }}</span></div>
+              <div><span class="r-lbl">Optional ({{ optionalFields().length }}):</span> <span class="mono">{{ optionalFieldNames() || 'None' }}</span></div>
+              <div><span class="r-lbl">By Input Type:</span> <span class="mono">{{ typeBreakdown() }}</span></div>
+            </div>
+          </div>
+
+          <div class="field-report card-secondary" *ngFor="let fs of run.fields">
+            <div class="fr-head" (click)="toggleExpand(fs.fieldName)">
+              <div>
+                <strong>{{ fs.fieldName }}</strong>
+                <span class="badge teal" style="margin-left:8px;">{{ fs.detectedType }}</span>
+                <span class="mono sub-inline" *ngIf="fs.maxAcceptedLength !== null">len: {{ fs.minAcceptedLength }}–{{ fs.maxAcceptedLength }}</span>
+              </div>
+              <div class="fr-stats">
+                <span class="badge success">{{ fs.passedCount }} pass</span>
+                <span class="badge error" *ngIf="fs.failedCount > 0">{{ fs.failedCount }} fail</span>
+                <span class="badge warning" *ngIf="fs.warningCount > 0">{{ fs.warningCount }} warn</span>
+                <span class="mono sub-inline">{{ fs.durationMs }}ms</span>
+              </div>
+            </div>
+
+            <div class="fr-body" *ngIf="expandedField() === fs.fieldName">
+              <div class="rules-strip card" style="padding:10px 12px; margin-bottom:10px;">
+                <div class="rules-grid">
+                  <div>
+                    <span class="r-lbl">Detected Rules:</span>
+                    <span class="badge neutral" *ngFor="let rule of (fs.detectedValidationRules || [])" style="margin-right:4px;">{{ rule }}</span>
+                    <span class="mono sub-inline" *ngIf="!fs.detectedValidationRules?.length">Optional / No HTML constraints</span>
+                  </div>
+                  <div *ngIf="fs.acceptedValues?.length"><span class="r-lbl">Sample Accepted:</span> <span class="mono" style="color:var(--status-success);">{{ fs.acceptedValues.join(', ') }}</span></div>
+                  <div *ngIf="fs.rejectedValues?.length"><span class="r-lbl">Sample Rejected:</span> <span class="mono" style="color:var(--status-error);">{{ fs.rejectedValues.join(', ') }}</span></div>
+                </div>
+              </div>
+
+              <app-data-table>
+                <thead>
+                  <tr><th>Test Case</th><th>Input</th><th>Len</th><th>Frontend</th><th>HTTP</th><th>Result</th><th>Details</th></tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let c of fs.cases">
+                    <td><strong>{{ c.testCaseName }}</strong></td>
+                    <td class="mono input-prev">{{ c.inputValuePreview }}</td>
+                    <td class="mono">{{ c.inputValuePreview === '(empty)' ? 0 : (c.inputValuePreview?.length || 0) }}</td>
+                    <td><span class="badge" [ngClass]="c.frontendValid ? 'success' : 'warning'">{{ c.frontendValid ? 'Valid' : 'Blocked' }}</span></td>
+                    <td class="mono">{{ c.httpStatusCode ?? '—' }}</td>
+                    <td><span class="badge" [ngClass]="catClass(c.category)">{{ c.classification }}</span></td>
+                    <td>
+                      <div>{{ c.actualResult }}</div>
+                      <div class="diag" *ngIf="c.suggestedDiagnosis">{{ c.suggestedDiagnosis }}</div>
+                    </td>
+                  </tr>
+                </tbody>
+              </app-data-table>
+            </div>
+          </div>
+
+          <div class="combo-box card-secondary" *ngIf="run.combinationResults?.length > 0">
+            <h4 class="card-heading" style="margin-bottom:8px;">Cross-Field Combination Results</h4>
+            <div *ngFor="let cr of run.combinationResults" class="combo-row">
+              <strong>{{ cr.testCaseName }}</strong>
+              <span class="badge" [ngClass]="catClass(cr.category)" style="margin-left:8px;">{{ cr.classification }}</span>
+              <span class="mono" style="margin-left:8px;">{{ cr.actualResult }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px;">
+      <h3 class="section-heading" style="margin-bottom:12px;">Recent Field &amp; Breaker Runs</h3>
+      <app-loading-skeleton *ngIf="loadingRuns()" [rows]="3" [height]="38"></app-loading-skeleton>
+      <app-data-table *ngIf="!loadingRuns() && pastRuns().length > 0">
+        <thead><tr><th>Target URL</th><th>Environment</th><th>Cases</th><th>Passed</th><th>Failed</th><th>Validation</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let r of pastRuns()">
+            <td class="mono">{{ r.targetUrl }}</td>
+            <td>{{ r.environmentName }}</td>
+            <td class="mono">{{ r.totalCases }}</td>
+            <td><span class="badge success">{{ r.passedCount }}</span></td>
+            <td><span class="badge" [ngClass]="r.failedCount > 0 ? 'error' : 'neutral'">{{ r.failedCount }}</span></td>
+            <td><span class="badge" [ngClass]="r.validationIssueCount > 0 ? 'warning' : 'neutral'">{{ r.validationIssueCount }}</span></td>
+            <td><button class="btn btn-secondary btn-sm" (click)="loadRunDetail(r.id)">View</button></td>
+          </tr>
+        </tbody>
+      </app-data-table>
+      <app-empty-state *ngIf="!loadingRuns() && pastRuns().length === 0" title="No saved test runs yet" description="Discover fields and run your first boundary matrix above."></app-empty-state>
+    </div>
+  `,
+  styles: [`
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .prelogin-box { padding: 12px; margin-bottom: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--accent-primary-soft); }
+    .prelogin-note { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+    label { display: block; font-size: 11.5px; color: var(--text-secondary); margin-bottom: 4px; }
+    .controls-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border-default); }
+    .chks { display: flex; gap: 16px; flex-wrap: wrap; }
+    .chk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-primary); margin: 0; }
+    .btn-group { display: flex; gap: 10px; }
+    .studio-grid { display: grid; grid-template-columns: 300px 300px 1fr; gap: 16px; margin-top: 18px; align-items: start; }
+    .studio-grid.report-only { grid-template-columns: 1fr; }
+    .results-col, .explorer-col, .inspector-col { min-width: 0; }
+    .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .link-btn { background: none; border: none; color: var(--accent-primary); cursor: pointer; font-size: 12px; font-weight: 600; }
+    .filter-pills { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+    .pill-btn {
+      background: var(--surface-secondary); border: 1px solid var(--border-default); color: var(--text-secondary);
+      border-radius: 99px; padding: 3px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+      &.active { background: var(--accent-primary-soft); border-color: var(--accent-primary); color: var(--accent-primary); }
+    }
+    .field-list { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow-y: auto; }
+    .field-item { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; margin: 0; &.focused { border-color: var(--accent-primary); } }
+    .field-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .type-ic { color: var(--accent-secondary); font-weight: 700; }
+    .sub { color: var(--text-muted); font-size: 11px; margin-top: 2px; word-break: break-all; }
+    .sub-inline { margin-left: 10px; color: var(--text-muted); }
+    .summary-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .matrix-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .field-report { margin-top: 10px; }
+    .fr-head { display: flex; justify-content: space-between; align-items: center; cursor: pointer; gap: 10px; flex-wrap: wrap; }
+    .fr-stats { display: flex; gap: 8px; align-items: center; }
+    .fr-body { margin-top: 12px; }
+    .rules-grid { display: grid; gap: 6px; font-size: 12px; }
+    .r-lbl { font-weight: 600; color: var(--text-secondary); margin-right: 6px; }
+    .input-prev { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .diag { color: var(--accent-secondary); font-size: 11.5px; margin-top: 3px; }
+    .combo-box { margin-top: 14px; }
+    @media (max-width: 1240px) { .studio-grid { grid-template-columns: 1fr; } }
+  `]
+})
+export class BreakerTestingComponent implements OnInit {
+  private http = inject(HttpClient);
+  private notifs = inject(NotificationService);
+
+  projects = signal<any[]>([]);
+  environments = signal<any[]>([]);
+  discoveredFields = signal<any[]>([]);
+  selectedSelectors = signal<string[]>([]);
+  focusedField = signal<any>(null);
+  pastRuns = signal<any[]>([]);
+  activeRun = signal<any>(null);
+  expandedField = signal<string | null>(null);
+  discovering = signal(false);
+  running = signal(false);
+  loadingRuns = signal(false);
+
+  projectId = '';
+  environmentId = '';
+  targetUrl = '';
+  mode = 1;
+  runCombinations = true;
+  confirmAuthorized = false;
+  confirmStressTest = false;
+  usePreLogin = false;
+  preLoginUrl = '';
+  preLoginUsername = '';
+  preLoginPassword = '';
+  fieldSearch = '';
+  reqFilter: 'all' | 'req' | 'opt' = 'all';
+
+  filteredDiscoveredFields = computed(() => {
+    const q = this.fieldSearch.trim().toLowerCase();
+    return this.discoveredFields().filter(f => {
+      if (this.reqFilter === 'req' && !f.isRequired) return false;
+      if (this.reqFilter === 'opt' && f.isRequired) return false;
+      if (q && !`${f.label} ${f.selector} ${f.semanticType}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  });
+
+  private buildPreLogin() {
+    if (!this.usePreLogin || !this.preLoginUsername.trim() || !this.preLoginPassword) return null;
+    return {
+      loginUrl: this.preLoginUrl.trim() || null,
+      username: this.preLoginUsername.trim(),
+      password: this.preLoginPassword
+    };
+  }
+
+  ngOnInit() {
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects`).subscribe(res => {
+      this.projects.set(res.data || []);
+      if (res.data?.length > 0) {
+        this.projectId = res.data[0].id;
+        this.targetUrl = res.data[0].baseUrl;
+        this.onProjectChange();
+      }
+    });
+    this.loadRuns();
+  }
+
+  onProjectChange() {
+    if (!this.projectId) return;
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/environments?projectId=${this.projectId}`).subscribe(res => {
+      this.environments.set(res.data || []);
+      if (res.data?.length > 0) {
+        this.environmentId = res.data[0].id;
+        this.targetUrl = res.data[0].baseUrl;
+      }
+    });
+  }
+
+  discoverFields() {
+    this.discovering.set(true);
+    this.http.post<ApiResponse<any[]>>(`${environment.apiUrl}/field-testing/discover`, {
+      projectId: this.projectId,
+      environmentId: this.environmentId,
+      targetUrl: this.targetUrl,
+      preLogin: this.buildPreLogin()
+    }).subscribe({
+      next: res => {
+        this.discovering.set(false);
+        this.discoveredFields.set(res.data || []);
+        this.selectedSelectors.set((res.data || []).map(f => f.selector));
+        this.focusedField.set(res.data?.[0] || null);
+        this.notifs.pushToast('Fields Discovered', `Found ${(res.data || []).length} form field(s)`, 'success');
+      },
+      error: err => {
+        this.discovering.set(false);
+        this.notifs.pushToast('Discovery Failed', err?.error?.message || 'Could not scan page fields', 'error');
+      }
+    });
+  }
+
+  isSelected(sel: string) { return this.selectedSelectors().includes(sel); }
+  toggleField(sel: string) {
+    this.selectedSelectors.update(list => list.includes(sel) ? list.filter(x => x !== sel) : [...list, sel]);
+  }
+  toggleAllFields() {
+    if (this.selectedSelectors().length === this.discoveredFields().length) this.selectedSelectors.set([]);
+    else this.selectedSelectors.set(this.discoveredFields().map(f => f.selector));
+  }
+  toggleExpand(name: string) {
+    this.expandedField.set(this.expandedField() === name ? null : name);
+  }
+
+  runUniversalTests() {
+    this.running.set(true);
+    this.http.post<ApiResponse<any>>(`${environment.apiUrl}/field-testing/run`, {
+      projectId: this.projectId,
+      environmentId: this.environmentId,
+      targetUrl: this.targetUrl,
+      mode: this.mode,
+      selectedFieldSelectors: this.selectedSelectors().length > 0 ? this.selectedSelectors() : null,
+      runCombinations: this.runCombinations,
+      confirmAuthorized: this.confirmAuthorized,
+      confirmStressTest: this.confirmStressTest,
+      preLogin: this.buildPreLogin()
+    }).subscribe({
+      next: res => {
+        this.running.set(false);
+        this.activeRun.set(res.data);
+        if (res.data.fields?.length > 0) this.expandedField.set(res.data.fields[0].fieldName);
+        this.notifs.pushToast('Field Testing Complete', `${res.data.passedCount}/${res.data.totalCases} passed`, 'success');
+        this.loadRuns();
+      },
+      error: err => {
+        this.running.set(false);
+        this.notifs.pushToast('Field Testing Failed', err?.error?.message || 'Execution error', 'error');
+      }
+    });
+  }
+
+  loadRuns() {
+    this.loadingRuns.set(true);
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/test-runs`).subscribe({
+      next: res => { this.loadingRuns.set(false); this.pastRuns.set(res.data || []); },
+      error: () => this.loadingRuns.set(false)
+    });
+  }
+
+  loadRunDetail(id: string) {
+    this.http.get<ApiResponse<any>>(`${environment.apiUrl}/test-runs/${id}`).subscribe({
+      next: res => {
+        const d = res.data;
+        const results: any[] = d.results || [];
+        const grouped = new Map<string, any[]>();
+        for (const r of results) {
+          const key = r.fieldName || 'Saved Run Results';
+          if (!grouped.has(key)) grouped.set(key, []);
+          grouped.get(key)!.push(r);
+        }
+
+        const fields = Array.from(grouped.entries()).map(([fieldName, items]) => ({
+          fieldName,
+          detectedType: 'Saved Run',
+          passedCount: items.filter(x => x.category === 1).length,
+          failedCount: items.filter(x => x.category === 2).length,
+          warningCount: items.filter(x => x.category === 4).length,
+          minAcceptedLength: null,
+          maxAcceptedLength: null,
+          durationMs: items.reduce((sum, x) => sum + (x.executionTimeMs || 0), 0),
+          cases: items.map((r: any) => ({
+            testCaseName: r.testCaseName,
+            inputValuePreview: r.inputValuePreview,
+            frontendValid: true,
+            httpStatusCode: r.httpStatusCode,
+            persistenceStatus: 'Not Verified — No Direct DB Access',
+            classification: r.categoryKey,
+            category: r.category,
+            actualResult: r.actualResult,
+            suggestedDiagnosis: r.suggestedDiagnosis
+          }))
+        }));
+
+        this.activeRun.set({
+          id: d.id,
+          targetUrl: d.targetUrl,
+          discoveredCount: fields.length,
+          passedCount: d.passedCount,
+          failedCount: d.failedCount,
+          validationIssueCount: d.validationIssueCount,
+          warningCount: d.warningCount,
+          fields
+        });
+        this.expandedField.set(fields.length > 0 ? fields[0].fieldName : null);
+        this.notifs.pushToast('Run Loaded', `Loaded ${results.length} test case(s) for ${d.targetUrl}`, 'success');
+        setTimeout(() => {
+          document.getElementById('fieldReportAnchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 50);
+      },
+      error: err => {
+        this.notifs.pushToast('Failed to Load Run', err?.error?.message || 'Could not load saved test run details', 'error');
+      }
+    });
+  }
+
+  typeIcon(t: string) {
+    const map: Record<string, string> = { Email: '@', Password: '••', Number: '#', Dropdown: '▾', Text: 'Aa', Date: '◷', Checkbox: '☑' };
+    return map[t] || '◈';
+  }
+  exportUrl(runId: string) { return `${environment.apiUrl}/test-runs/${runId}/export`; }
+  catClass(c: number) { return c === 1 ? 'success' : c === 2 ? 'error' : c === 4 ? 'accent' : 'warning'; }
+  requiredFields() { return this.discoveredFields().filter(f => f.isRequired); }
+  optionalFields() { return this.discoveredFields().filter(f => !f.isRequired); }
+  requiredFieldNames() { return this.requiredFields().map(f => f.label).join(', '); }
+  optionalFieldNames() { return this.optionalFields().map(f => f.label).join(', '); }
+  typeBreakdown() {
+    const counts = new Map<string, number>();
+    for (const f of this.discoveredFields()) counts.set(f.semanticType, (counts.get(f.semanticType) || 0) + 1);
+    return Array.from(counts.entries()).map(([t, c]) => `${t} (${c})`).join(', ');
+  }
+}

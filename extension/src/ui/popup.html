@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Reproduce</title>
+  <style>
+    :root {
+      --bg-main: #0C0D12; --surface: #151720; --surface-2: #1A1D28; --border: #292C39;
+      --accent: #8275FF; --teal: #54D6CE; --text: #F5F5FA; --mut: #9B9EAF;
+    }
+    @media (prefers-color-scheme: light) {
+      :root { --bg-main: #F6F7FA; --surface: #FFFFFF; --surface-2: #F0F1F6; --border: #E6E7ED; --accent: #6558E8; --text: #171923; --mut: #64697B; }
+    }
+    body { width: 296px; margin: 0; padding: 14px; background: var(--bg-main); color: var(--text); font: 13px/1.45 Inter, "Segoe UI", sans-serif; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; letter-spacing: 0.04em; margin-bottom: 8px; }
+    .logo { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--teal)); color: #fff; font-size: 12px; font-weight: 800; }
+    p { margin: 0 0 12px; color: var(--mut); font-size: 12px; }
+    button { width: 100%; padding: 8px 12px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    button:hover { filter: brightness(1.08); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand"><div class="logo">R</div> REPRODUCE</div>
+    <p>Open the side panel to record user flows, fill tricky form data, capture screenshots, and submit bug reports.</p>
+    <button id="openSidePanel">Open QA Side Panel</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

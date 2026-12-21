@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Reproduce — Side Panel</title>
+  <style>
+    :root, :root[data-theme="dark"] {
+      --bg: #0C0D12; --sf: #151720; --el: #1A1D28; --el2: #202330; --ln: #292C39;
+      --ac: #8275FF; --ac-soft: rgba(130, 117, 255, 0.14);
+      --teal: #54D6CE; --ok: #35C98A; --wn: #F1B94F; --bad: #EF707C;
+      --ink: #F5F5FA; --mut: #9B9EAF; --mut2: #6F7385;
+    }
+    :root[data-theme="light"] {
+      --bg: #F6F7FA; --sf: #FFFFFF; --el: #F0F1F6; --el2: #E6E7ED; --ln: #E6E7ED;
+      --ac: #6558E8; --ac-soft: rgba(101, 88, 232, 0.1);
+      --teal: #0F9D96; --ok: #189D66; --wn: #C98212; --bad: #D94555;
+      --ink: #171923; --mut: #64697B; --mut2: #84899C;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 12.5px/1.45 Inter, "Segoe UI", sans-serif; padding: 12px; transition: background-color .2s, color .2s; }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+    .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; letter-spacing: 0.03em; }
+    .dot-logo { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: linear-gradient(135deg, var(--ac), var(--teal)); color: #fff; font-size: 11.5px; font-weight: 800; }
+    .card { background: var(--sf); border: 1px solid var(--ln); border-radius: 10px; padding: 11px; margin-bottom: 10px; }
+    .sec-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mut); margin-bottom: 6px; }
+    label { display: block; font-size: 11px; color: var(--mut); margin: 7px 0 3px; }
+    input, select, textarea { width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--ln); border-radius: 7px; padding: 6px 8px; font: inherit; }
+    input:focus, select:focus { outline: none; border-color: var(--ac); }
+    .btn { width: 100%; padding: 7px 10px; border-radius: 7px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; margin-top: 8px; transition: all .15s ease; }
+    .btn-sm { padding: 5px 8px; font-size: 11.5px; margin-top: 0; }
+    .btn-primary { background: var(--ac); color: #fff; }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-sec { background: var(--el); color: var(--ink); border-color: var(--ln); }
+    .btn-teal { background: rgba(84,214,206,0.14); color: var(--teal); border-color: rgba(84,214,206,0.28); }
+    .btn-danger { background: rgba(239,112,124,0.15); color: var(--bad); border-color: rgba(239,112,124,0.32); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; margin: 0 0 8px; }
+    .stat { background: var(--el); border: 1px solid var(--ln); border-radius: 8px; padding: 7px 4px; color: var(--ink); font: inherit; cursor: pointer; transition: border-color .15s, background .15s; }
+    .stat:hover { border-color: var(--mut2); }
+    .stat.active { border-color: var(--ac); background: var(--ac-soft); }
+    .stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .stat span { font-size: 10px; color: var(--mut); }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .rec-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: rgba(239,112,124,0.15); color: var(--bad); }
+    .rec-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); animation: pulseDot 1.2s infinite; }
+    .row { display: flex; gap: 6px; margin-top: 8px; }
+    .timeline { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+    .step-chip { background: var(--el); border: 1px solid var(--ln); border-radius: 6px; padding: 5px 8px; font-size: 11px; word-break: break-word; }
+    .msg { font-size: 11.5px; padding: 7px 9px; border-radius: 7px; margin-top: 8px; background: rgba(53,201,138,0.14); color: var(--ok); }
+    .msg.err { background: rgba(239,112,124,0.14); color: var(--bad); }
+    .link-btn { background: none; border: none; color: var(--mut); font-size: 11px; cursor: pointer; text-decoration: underline; }
+    .theme-sel { width: auto; padding: 2px 6px; font-size: 10.5px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div class="brand"><div class="dot-logo">R</div> REPRODUCE <span id="roleBadge" class="step-chip" style="display:none; color:var(--teal); padding:2px 6px;"></span></div>
+    <div style="display:flex; align-items:center; gap:6px;">
+      <span id="recBadge" class="rec-pill" style="display:none;"><span class="rec-dot"></span> <span id="timer">00:00</span></span>
+      <select id="themeSel" class="theme-sel" title="Theme">
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+        <option value="system">System</option>
+      </select>
+      <button id="signOutBtn" class="link-btn" style="display:none;">Sign out</button>
+    </div>
+  </div>
+
+  <div id="authCard" class="card">
+    <strong>Sign in to Reproduce</strong>
+    <label>API URL</label>
+    <input id="apiUrl" value="http://localhost:5143/api/v1">
+    <label>Email</label>
+    <input id="email" type="email" autocomplete="off" placeholder="qa@company.com">
+    <label>Password</label>
+    <div class="row" style="margin-top:0; align-items:center;">
+      <input id="password" type="password" autocomplete="new-password" placeholder="••••••••">
+      <button id="togglePwdBtn" type="button" class="btn btn-sec btn-sm" style="width:auto;">Show</button>
+    </div>
+    <button id="loginBtn" class="btn btn-primary">Sign In</button>
+    <div id="authMsg" class="msg err" style="display:none;"></div>
+  </div>
+
+  <div id="recorderCard" style="display:none;">
+    <div class="card" id="devQueueCard" style="display:none;">
+      <div class="sec-title">Assigned to Me (Developer Queue)</div>
+      <div id="devBugsList" class="timeline" style="margin-top:4px;"></div>
+    </div>
+
+    <div class="card">
+      <label>Project</label>
+      <select id="projectSel"></select>
+      <label>Environment</label>
+      <select id="envSel"></select>
+      <label>Session Title</label>
+      <input id="sessionTitle" placeholder="e.g. Employee creation apostrophe error">
+    </div>
+
+    <div class="card">
+      <div class="sec-title">Fill Tools (Active Tab Form)</div>
+      <div class="row" style="margin-top:0;">
+        <button id="fillRealBtn" class="btn btn-sec btn-sm">Fill Realistic Data</button>
+        <button id="fillTrickyBtn" class="btn btn-teal btn-sm">Fill Tricky Data</button>
+      </div>
+      <div id="fillMsg" class="msg" style="display:none;"></div>
+    </div>
+
+    <div class="card">
+      <div class="stats">
+        <button type="button" id="tabSteps" class="stat active"><b id="stepCount">0</b><span>Steps</span></button>
+        <button type="button" id="tabRequests" class="stat"><b id="netCount">0</b><span>Requests</span></button>
+        <button type="button" id="tabErrors" class="stat"><b id="errCount">0</b><span>Errors</span></button>
+      </div>
+
+      <button id="startBtn" class="btn btn-primary">Start Recording</button>
+      <div id="activeControls" style="display:none;">
+        <div class="row">
+          <button id="pauseBtn" class="btn btn-sec btn-sm">Pause</button>
+          <button id="shotBtn" class="btn btn-sec btn-sm">Screenshot</button>
+          <button id="stopBtn" class="btn btn-danger btn-sm">Stop &amp; Save</button>
+        </div>
+        <div class="row">
+          <input id="manualNote" placeholder="Add manual step note...">
+          <button id="addStepBtn" class="btn btn-sec btn-sm" style="width:auto; white-space:nowrap;">+ Step</button>
+        </div>
+      </div>
+
+      <div id="timelineWrap" style="display:none; margin-top:10px;">
+        <div id="timelineTitle" class="sec-title">Recorded Steps</div>
+        <div id="timeline" class="timeline"></div>
+      </div>
+    </div>
+
+    <div class="card" id="reportCard" style="display:none;">
+      <div class="sec-title">Generate Bug Report</div>
+      <div id="noErrorNotice" class="msg" style="display:none;">
+        No server/console errors detected (0 errors).
+        <button id="forceReportBtn" type="button" class="link-btn" style="display:block; margin-top:4px; color:var(--ink);">Report UI / manual bug anyway</button>
+      </div>
+      <div id="errorPreview" class="timeline" style="display:none; margin-bottom:8px;"></div>
+      <div id="reportFields">
+        <label>Bug Title (optional — auto-generated if blank)</label>
+        <input id="bugTitle" placeholder="Auto-generated from failed call/error">
+        <label>Assign To (optional)</label>
+        <select id="assigneeSel"><option value="">Unassigned</option></select>
+        <button id="genBugBtn" class="btn btn-primary">Generate &amp; Submit Bug</button>
+      </div>
+      <div id="statusMsg" class="msg" style="display:none;"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">Quick Actions</div>
+      <div class="row" style="margin-top:0;">
+        <button id="openDashBtn" class="btn btn-sec btn-sm">Open Dashboard</button>
+        <button id="openBreakerBtn" class="btn btn-teal btn-sm">Field Studio</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

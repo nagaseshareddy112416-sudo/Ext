@@ -1,0 +1,142 @@
+import { Injectable, signal, computed, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Router } from '@angular/router';
+import { tap } from 'rxjs';
+import { environment } from '../../../environments/environment';
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+  errors?: string[];
+}
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  slug: string;
+  role: number;
+  planTier: string;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+  jobTitle?: string;
+  avatarUrl?: string;
+  emailVerified: boolean;
+  theme: string;
+  defaultOrganizationId?: string;
+  defaultProjectId?: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
+  user: UserProfile;
+  organizations: OrganizationSummary[];
+}
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private http = inject(HttpClient);
+  private router = inject(Router);
+
+  readonly user = signal<UserProfile | null>(this.loadStoredUser());
+  readonly organizations = signal<OrganizationSummary[]>(this.loadStoredOrgs());
+  private readonly storedOrgId = signal<string | null>(localStorage.getItem('reproduce_org_id'));
+  readonly isAuthenticated = computed(() => !!this.user() && !!this.getAccessToken());
+  readonly activeOrg = computed(() => {
+    const id = this.storedOrgId();
+    const orgs = this.organizations();
+    return orgs.find(o => o.id === id) ?? orgs[0] ?? null;
+  });
+  readonly activeOrgId = computed(() => this.activeOrg()?.id ?? null);
+  readonly userRole = computed(() => this.activeOrg()?.role ?? 6);
+  readonly isAdmin = computed(() => this.userRole() <= 2);
+  readonly isQa = computed(() => this.userRole() === 3 || this.userRole() === 4);
+  readonly isDeveloper = computed(() => this.userRole() === 5);
+  readonly roleLabel = computed(() => ['', 'Owner', 'Administrator', 'QA Lead', 'Tester', 'Developer', 'Viewer'][this.userRole()] || 'Member');
+
+  getAccessToken(): string | null {
+    return localStorage.getItem('reproduce_access_token');
+  }
+
+  getRefreshToken(): string | null {
+    return localStorage.getItem('reproduce_refresh_token');
+  }
+
+  setActiveOrganization(orgId: string) {
+    this.storedOrgId.set(orgId);
+    localStorage.setItem('reproduce_org_id', orgId);
+  }
+
+  login(email: string, password: string) {
+    return this.http.post<ApiResponse<AuthResponse>>(`${environment.apiUrl}/auth/login`, { email, password }).pipe(
+      tap(res => this.persistAuth(res.data))
+    );
+  }
+
+  register(email: string, password: string, fullName: string, organizationName?: string) {
+    return this.http.post<ApiResponse<AuthResponse>>(`${environment.apiUrl}/auth/register`, {
+      email, password, fullName, organizationName
+    }).pipe(tap(res => this.persistAuth(res.data)));
+  }
+
+  refreshMe() {
+    return this.http.get<ApiResponse<{ user: UserProfile; organizations: OrganizationSummary[] }>>(`${environment.apiUrl}/auth/me`).pipe(
+      tap(res => {
+        this.user.set(res.data.user);
+        this.organizations.set(res.data.organizations);
+        localStorage.setItem('reproduce_user', JSON.stringify(res.data.user));
+        localStorage.setItem('reproduce_orgs', JSON.stringify(res.data.organizations));
+        if (!this.activeOrgId() && res.data.organizations.length > 0) {
+          this.setActiveOrganization(res.data.organizations[0].id);
+        }
+      })
+    );
+  }
+
+  logout() {
+    const rt = this.getRefreshToken();
+    if (this.getAccessToken()) {
+      this.http.post(`${environment.apiUrl}/auth/logout`, { refreshToken: rt }).subscribe({ error: () => {} });
+    }
+    localStorage.removeItem('reproduce_access_token');
+    localStorage.removeItem('reproduce_refresh_token');
+    localStorage.removeItem('reproduce_user');
+    localStorage.removeItem('reproduce_orgs');
+    localStorage.removeItem('reproduce_org_id');
+    this.user.set(null);
+    this.organizations.set([]);
+    this.storedOrgId.set(null);
+    this.router.navigate(['/login']);
+  }
+
+  private persistAuth(data: AuthResponse) {
+    localStorage.setItem('reproduce_access_token', data.accessToken);
+    localStorage.setItem('reproduce_refresh_token', data.refreshToken);
+    localStorage.setItem('reproduce_user', JSON.stringify(data.user));
+    localStorage.setItem('reproduce_orgs', JSON.stringify(data.organizations));
+    this.user.set(data.user);
+    this.organizations.set(data.organizations);
+    const defaultOrg = data.user.defaultOrganizationId ?? data.organizations[0]?.id ?? null;
+    if (defaultOrg) this.setActiveOrganization(defaultOrg);
+  }
+
+  private loadStoredUser(): UserProfile | null {
+    try {
+      const raw = localStorage.getItem('reproduce_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  private loadStoredOrgs(): OrganizationSummary[] {
+    try {
+      const raw = localStorage.getItem('reproduce_orgs');
+      return raw ? JSON.parse(raw) : [];
+    } catch { return []; }
+  }
+}

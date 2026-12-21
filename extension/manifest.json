@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Reproduce — Bug Recorder & QA Assistant",
+  "version": "1.0.0",
+  "description": "Record reproducible bug sessions, capture console & network evidence, auto-generate bug reports, and run edge-case checks.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "storage",
+    "sidePanel",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "http://localhost:5143/*",
+    "https://localhost:7143/*",
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "ui/popup.html",
+    "default_title": "Reproduce QA Recorder"
+  },
+  "side_panel": {
+    "default_path": "ui/sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["page-hook.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

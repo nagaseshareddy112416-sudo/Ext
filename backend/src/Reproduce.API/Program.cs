@@ -1,0 +1,238 @@
+using System.Threading.RateLimiting;
+using FluentValidation;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi.Models;
+using Reproduce.API.Hubs;
+using Reproduce.API.Middleware;
+using Reproduce.API.Services;
+using Reproduce.Application.Common.Interfaces;
+using Reproduce.Infrastructure;
+using Reproduce.Infrastructure.Persistence;
+using Reproduce.Infrastructure.Services;
+using Serilog;
+
+// Walk up directory tree to locate .env at repo root
+var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
+while (dir is not null)
+{
+    var candidate = Path.Combine(dir.FullName, ".env");
+    if (File.Exists(candidate))
+    {
+        foreach (var rawLine in File.ReadAllLines(candidate))
+        {
+            var line = rawLine.Trim();
+            if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
+            var idx = line.IndexOf('=');
+            if (idx <= 0) continue;
+            var key = line[..idx].Trim();
+            var val = line[(idx + 1)..].Trim();
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+                Environment.SetEnvironmentVariable(key, val);
+        }
+        break;
+    }
+    dir = dir.Parent;
+}
+
+var builder = WebApplication.CreateBuilder(args);
+
+var portEnv = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(portEnv))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{portEnv}");
+}
+
+Log.Logger = new LoggerConfiguration()
+    .ReadFrom.Configuration(builder.Configuration)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .CreateLogger();
+
+builder.Host.UseSerilog();
+
+// Request size limits (20 MB for screenshot/artifact uploads)
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 20 * 1024 * 1024;
+});
+
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Reproduce API",
+        Version = "v1",
+        Description = "Bug Recording, Reproduction & QA Automation Platform API"
+    });
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter JWT Bearer token"
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddValidatorsFromAssemblyContaining<IApplicationDbContext>();
+builder.Services.AddScoped<INotificationDispatcher, SignalRNotificationDispatcher>();
+builder.Services.AddScoped<IAuditService, AuditService>();
+builder.Services.AddSignalR();
+
+// CORS
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "http://localhost:4200")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("ReproduceCors", policy =>
+    {
+        policy.SetIsOriginAllowed(origin =>
+                allowedOrigins.Any(o =>
+                    o == "*" ||
+                    origin.Equals(o, StringComparison.OrdinalIgnoreCase) ||
+                    (o.StartsWith("https://*.", StringComparison.OrdinalIgnoreCase) &&
+                     Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                     uri.Scheme == Uri.UriSchemeHttps &&
+                     uri.Host.EndsWith(o["https://*".Length..], StringComparison.OrdinalIgnoreCase))) ||
+                origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) ||
+                origin.StartsWith("extension://", StringComparison.OrdinalIgnoreCase))
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials();
+    });
+});
+
+// Rate Limiting
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("api", opt =>
+    {
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.PermitLimit = 240;
+        opt.QueueLimit = 10;
+        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+    });
+    options.AddFixedWindowLimiter("auth", opt =>
+    {
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.PermitLimit = 30;
+        opt.QueueLimit = 0;
+    });
+});
+
+// Health Checks
+var hcBuilder = builder.Services.AddHealthChecks();
+var connStr = builder.Configuration.GetConnectionString("DefaultConnection");
+if (!string.IsNullOrWhiteSpace(connStr) && !builder.Configuration.GetValue<bool>("UseInMemoryDatabase"))
+{
+    hcBuilder.AddNpgSql(connStr, name: "supabase_postgres");
+}
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ReproduceDbContext>();
+    if (db.Database.IsRelational())
+    {
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS qa_verification_runs (
+                ""Id"" uuid PRIMARY KEY,
+                ""OrganizationId"" uuid NOT NULL,
+                ""TriggeredByUserId"" uuid NOT NULL,
+                ""IsReleaseGate"" boolean NOT NULL,
+                ""Status"" text NOT NULL,
+                ""TotalChecks"" integer NOT NULL,
+                ""PassedChecks"" integer NOT NULL,
+                ""FailedChecks"" integer NOT NULL,
+                ""WarningChecks"" integer NOT NULL,
+                ""SkippedChecks"" integer NOT NULL,
+                ""DetectionAccuracyPct"" numeric NULL,
+                ""FalsePositiveRatePct"" numeric NULL,
+                ""FalseNegativeRatePct"" numeric NULL,
+                ""ReportAccuracyPct"" numeric NULL,
+                ""SeverityAccuracyPct"" numeric NULL,
+                ""CalculationAccuracyPct"" numeric NULL,
+                ""ReplayReproRatePct"" numeric NULL,
+                ""DuplicateAccuracyPct"" numeric NULL,
+                ""ReleaseGatePassed"" boolean NOT NULL,
+                ""SummaryJson"" text NOT NULL,
+                ""StartedAt"" timestamp with time zone NOT NULL,
+                ""CompletedAt"" timestamp with time zone NULL,
+                ""CreatedAt"" timestamp with time zone NOT NULL,
+                ""UpdatedAt"" timestamp with time zone NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS qa_verification_results (
+                ""Id"" uuid PRIMARY KEY,
+                ""QaVerificationRunId"" uuid NOT NULL REFERENCES qa_verification_runs(""Id"") ON DELETE CASCADE,
+                ""ScenarioKey"" text NOT NULL,
+                ""Category"" text NOT NULL,
+                ""Title"" text NOT NULL,
+                ""Status"" integer NOT NULL,
+                ""ExpectedOutcome"" text NOT NULL,
+                ""ActualOutcome"" text NOT NULL,
+                ""ExpectedClassification"" text NULL,
+                ""ActualClassification"" text NULL,
+                ""ExpectedSeverity"" text NULL,
+                ""ActualSeverity"" text NULL,
+                ""CalculatedPriority"" text NULL,
+                ""Confidence"" numeric NOT NULL,
+                ""CalculationFactorsJson"" text NOT NULL,
+                ""RuleUsed"" text NOT NULL,
+                ""Signature"" text NULL,
+                ""Notes"" text NULL,
+                ""DurationMs"" bigint NOT NULL,
+                ""CreatedAt"" timestamp with time zone NOT NULL,
+                ""UpdatedAt"" timestamp with time zone NOT NULL
+            );
+        ");
+    }
+}
+
+// Security headers
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    ctx.Response.Headers["X-XSS-Protection"] = "0";
+    await next();
+});
+
+app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.UseCors("ReproduceCors");
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers().RequireRateLimiting("api");
+app.MapHub<NotificationsHub>("/hubs/notifications");
+app.MapHealthChecks("/health");
+
+app.Run();
+
+public partial class Program { }
