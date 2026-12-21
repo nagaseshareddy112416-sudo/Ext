@@ -73,7 +73,14 @@ export class AuthService {
     : (['', 'Org Owner', 'Org Admin', 'Team Lead', 'Tester', 'Developer', 'Viewer'][this.userRole()] || 'Member'));
 
   hasPermission(perm: string): boolean {
-    return this.isSuperAdmin() || this.permissions().includes(perm);
+    if (this.isSuperAdmin()) return true;
+    const perms = this.permissions();
+    if (perms.length > 0) return perms.includes(perm);
+
+    // Fallback when token/session was issued before permissions array was added
+    if (this.userRole() <= 2) return !perm.startsWith('organization.approve') && !perm.startsWith('organization.reject') && !perm.startsWith('organization.suspend') && !perm.startsWith('organization.manage') && !perm.startsWith('analytics.platform') && !perm.startsWith('settings.platform');
+    if (this.userRole() === 3) return ['project.view', 'user.view', 'testing.execute', 'testing.view', 'testing.manage', 'bug.create', 'bug.view', 'bug.update', 'bug.review', 'bug.assign', 'bug.resolve', 'recording.create', 'recording.view', 'analytics.project', 'analytics.personal', 'settings.profile', 'task.view', 'task.assign', 'task.update'].includes(perm);
+    return ['project.view', 'testing.execute', 'testing.view', 'bug.create', 'bug.view', 'bug.update', 'recording.create', 'recording.view', 'analytics.personal', 'settings.profile', 'task.view', 'task.update'].includes(perm);
   }
 
   getAccessToken(): string | null {
