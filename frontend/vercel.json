@@ -5,11 +5,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://reproduce-api.onrender.com/api/:path*"
+      "destination": "https://ext-u03f.onrender.com/api/:path*"
     },
     {
       "source": "/hubs/:path*",
-      "destination": "https://reproduce-api.onrender.com/hubs/:path*"
+      "destination": "https://ext-u03f.onrender.com/hubs/:path*"
     },
     {
       "source": "/(.*)",
