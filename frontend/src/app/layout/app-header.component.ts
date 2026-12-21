@@ -98,7 +98,7 @@ export class AppHeaderComponent {
   @ViewChild('searchBox') searchBox?: ElementRef<HTMLInputElement>;
 
   globalSearch = '';
-  breadcrumbs: BreadcrumbItem[] = [{ label: 'Reproduce', route: '/dashboard' }, { label: 'Command Center' }];
+  breadcrumbs: BreadcrumbItem[] = [{ label: 'Reproduce', route: '/dashboard' }, { label: 'Overview' }];
 
   constructor() {
     this.updateBreadcrumbs(this.router.url);
@@ -125,15 +125,15 @@ export class AppHeaderComponent {
     const clean = url.split('?')[0];
     const parts = clean.split('/').filter(Boolean);
     const map: Record<string, string> = {
-      dashboard: 'Command Center',
-      bugs: 'Bug Reports',
-      sessions: 'Session Explorer',
-      testing: 'Field Testing Studio',
-      'qa-verification': 'QA Accuracy & Gate',
-      analytics: 'Analytics BI',
-      projects: 'Projects & Environments',
-      teams: 'Teams & Members',
-      notifications: 'Notifications',
+      dashboard: 'Overview',
+      bugs: 'Issues',
+      sessions: 'Recordings',
+      testing: 'Input Tester',
+      'qa-verification': 'Self-Test QA',
+      analytics: 'Insights',
+      projects: 'Projects',
+      teams: 'Team',
+      notifications: 'Alerts',
       settings: 'Settings'
     };
     const items: BreadcrumbItem[] = [{ label: 'Reproduce', route: '/dashboard' }];

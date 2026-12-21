@@ -46,16 +46,16 @@ import { environment } from '../../environments/environment';
           <div class="nav-label" *ngIf="!collapsed">Core</div>
           <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◈</span>
-            <span class="nav-txt" *ngIf="!collapsed">{{ auth.isDeveloper() ? 'Dev Queue' : 'Command Center' }}</span>
+            <span class="nav-txt" *ngIf="!collapsed">{{ auth.isDeveloper() ? 'Dev Queue' : 'Overview' }}</span>
           </a>
           <a routerLink="/bugs" [queryParams]="auth.isDeveloper() ? { assignedToMe: true } : null"
              routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">⌖</span>
-            <span class="nav-txt" *ngIf="!collapsed">{{ auth.isDeveloper() ? 'Assigned Bugs' : 'Bug Reports' }}</span>
+            <span class="nav-txt" *ngIf="!collapsed">{{ auth.isDeveloper() ? 'Assigned Issues' : 'Issues' }}</span>
           </a>
           <a routerLink="/sessions" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">▶</span>
-            <span class="nav-txt" *ngIf="!collapsed">Session Explorer</span>
+            <span class="nav-txt" *ngIf="!collapsed">Recordings</span>
           </a>
         </div>
 
@@ -63,15 +63,15 @@ import { environment } from '../../environments/environment';
           <div class="nav-label" *ngIf="!collapsed">Testing &amp; BI</div>
           <a routerLink="/testing" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">⚡</span>
-            <span class="nav-txt" *ngIf="!collapsed">Field Testing Studio</span>
+            <span class="nav-txt" *ngIf="!collapsed">Input Tester</span>
           </a>
           <a *ngIf="auth.isAdmin() || auth.isQa()" routerLink="/qa-verification" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">✓</span>
-            <span class="nav-txt" *ngIf="!collapsed">QA Accuracy</span>
+            <span class="nav-txt" *ngIf="!collapsed">Self-Test QA</span>
           </a>
           <a *ngIf="auth.isAdmin() || auth.isQa()" routerLink="/analytics" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◔</span>
-            <span class="nav-txt" *ngIf="!collapsed">Analytics BI</span>
+            <span class="nav-txt" *ngIf="!collapsed">Insights</span>
           </a>
         </div>
 
@@ -79,11 +79,11 @@ import { environment } from '../../environments/environment';
           <div class="nav-label" *ngIf="!collapsed">Workspace</div>
           <a routerLink="/projects" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◫</span>
-            <span class="nav-txt" *ngIf="!collapsed">Projects &amp; Envs</span>
+            <span class="nav-txt" *ngIf="!collapsed">Projects</span>
           </a>
           <a routerLink="/teams" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◎</span>
-            <span class="nav-txt" *ngIf="!collapsed">Teams &amp; Members</span>
+            <span class="nav-txt" *ngIf="!collapsed">Team</span>
           </a>
         </div>
 
@@ -91,7 +91,7 @@ import { environment } from '../../environments/environment';
           <div class="nav-label" *ngIf="!collapsed">System</div>
           <a routerLink="/notifications" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">🔔</span>
-            <span class="nav-txt" *ngIf="!collapsed">Notifications</span>
+            <span class="nav-txt" *ngIf="!collapsed">Alerts</span>
             <span class="nav-badge" *ngIf="!collapsed && notifs.unreadCount() > 0">{{ notifs.unreadCount() }}</span>
           </a>
           <a routerLink="/settings" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
