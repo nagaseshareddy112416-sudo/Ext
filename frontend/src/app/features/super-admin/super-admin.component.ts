@@ -48,8 +48,7 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
           <tr>
             <th>Organization</th>
             <th>Org Admin</th>
-            <th>Registered</th>
-            <th>Projects / Users</th>
+            <th>Projects Under Org</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
@@ -58,14 +57,18 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
           <tr *ngFor="let o of orgs()">
             <td>
               <strong>{{ o.name }}</strong>
-              <div class="muted mono">{{ o.slug }}</div>
+              <div class="muted mono">{{ o.slug }} · {{ o.createdAt | date:'mediumDate' }}</div>
             </td>
             <td>
               <div>{{ o.admin?.fullName || 'N/A' }}</div>
               <div class="muted">{{ o.admin?.email || '' }}</div>
             </td>
-            <td class="muted">{{ o.createdAt | date:'mediumDate' }}</td>
-            <td>{{ o.projectCount }} projects · {{ o.memberCount }} users</td>
+            <td>
+              <div *ngIf="orgProjects(o.id).length > 0; else noProjs" class="proj-pills">
+                <span *ngFor="let p of orgProjects(o.id)" class="badge accent">{{ p.name }} ({{ p.key }})</span>
+              </div>
+              <ng-template #noProjs><span class="muted">No projects</span></ng-template>
+            </td>
             <td>
               <span class="badge"
                 [class.warn]="o.status === 1"
@@ -80,7 +83,7 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
                 <button *ngIf="o.status === 1" type="button" class="btn btn-danger btn-xs" (click)="reject(o)">Reject</button>
                 <button *ngIf="o.status === 2" type="button" class="btn btn-secondary btn-xs" (click)="setStatus(o, 3)">Suspend</button>
                 <button *ngIf="o.status === 3" type="button" class="btn btn-primary btn-xs" (click)="setStatus(o, 2)">Activate</button>
-                <button type="button" class="btn btn-secondary btn-xs" (click)="switchToOrg(o.id)">Open</button>
+                <button type="button" class="btn btn-secondary btn-xs" (click)="switchToOrg(o.id)">Org Dashboard</button>
               </div>
             </td>
           </tr>
@@ -148,6 +151,7 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
     }
     .muted { font-size: 11.5px; color: var(--text-muted); }
     .act-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .proj-pills { display: flex; gap: 6px; flex-wrap: wrap; }
     .btn-xs { padding: 4px 9px; font-size: 11.5px; border-radius: 6px; }
     .badge.ok { background: rgba(53,201,138,0.16); color: var(--status-success); }
     .badge.warn { background: rgba(241,185,79,0.16); color: var(--status-warning); }
@@ -207,6 +211,10 @@ export class SuperAdminComponent implements OnInit {
       this.notifs.pushToast('Updated', `${o.name} status updated.`, 'info');
       this.loadAll();
     });
+  }
+
+  orgProjects(orgId: string) {
+    return this.projects().filter(p => p.organizationId === orgId);
   }
 
   switchToOrg(orgId: string) {

@@ -52,10 +52,19 @@ import { UserAvatarComponent } from '../shared/ui';
           <div class="nav-label" *ngIf="!collapsed">Super Admin</div>
           <a routerLink="/super-admin" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">★</span>
-            <span class="nav-txt" *ngIf="!collapsed">Platform Portal</span>
+            <span class="nav-txt" *ngIf="!collapsed">Organizations</span>
+          </a>
+          <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+            <span class="nav-ic">◈</span>
+            <span class="nav-txt" *ngIf="!collapsed">Org Dashboard</span>
+          </a>
+          <a routerLink="/projects" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+            <span class="nav-ic">◫</span>
+            <span class="nav-txt" *ngIf="!collapsed">Org Projects</span>
           </a>
         </div>
 
+        <ng-container *ngIf="!auth.isSuperAdmin()">
         <div class="nav-group">
           <div class="nav-label" *ngIf="!collapsed">Core</div>
           <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
@@ -109,6 +118,7 @@ import { UserAvatarComponent } from '../shared/ui';
             <span class="nav-txt" *ngIf="!collapsed">Settings</span>
           </a>
         </div>
+        </ng-container>
       </nav>
 
       <div class="sb-footer">

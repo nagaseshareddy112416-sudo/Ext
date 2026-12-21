@@ -89,7 +89,7 @@ export class LoginComponent {
     this.error.set(null);
     const { email, password } = this.form.getRawValue();
     this.auth.login(email, password).subscribe({
-      next: () => this.router.navigate(['/dashboard']),
+      next: res => this.router.navigate([res.data.user.isSuperAdmin ? '/super-admin' : '/dashboard']),
       error: err => {
         this.error.set(err?.error?.message || 'Sign in failed. Check your credentials.');
         this.loading.set(false);
