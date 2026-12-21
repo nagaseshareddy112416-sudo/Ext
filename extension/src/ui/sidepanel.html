@@ -50,6 +50,27 @@
     .msg.err { background: rgba(239,112,124,0.14); color: var(--bad); }
     .link-btn { background: none; border: none; color: var(--mut); font-size: 11px; cursor: pointer; text-decoration: underline; }
     .theme-sel { width: auto; padding: 2px 6px; font-size: 10.5px; border-radius: 6px; }
+    .auth-3d-wrap { perspective: 900px; }
+    .auth-3d-card {
+      position: relative; overflow: hidden; border: 1px solid rgba(130,117,255,0.28);
+      box-shadow: 0 18px 42px rgba(0,0,0,0.36); transform-style: preserve-3d;
+      transition: transform .18s ease-out;
+    }
+    .auth-3d-card:hover { transform: rotateX(2deg) rotateY(-2deg) translateY(-2px); }
+    .auth-orb { position: absolute; width: 140px; height: 140px; border-radius: 50%; filter: blur(42px); opacity: 0.35; pointer-events: none; }
+    .auth-orb.a { top: -50px; right: -40px; background: var(--ac); }
+    .auth-orb.b { bottom: -55px; left: -45px; background: var(--teal); }
+    .mini-cube-wrap { position: absolute; top: 12px; right: 14px; width: 24px; height: 24px; perspective: 200px; opacity: 0.45; pointer-events: none; }
+    .mini-cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; animation: spinMini 10s linear infinite; }
+    .mf { position: absolute; width: 24px; height: 24px; border: 1px solid var(--ac); background: rgba(130,117,255,0.1); }
+    .mf.f1 { transform: translateZ(12px); } .mf.f2 { transform: rotateY(180deg) translateZ(12px); }
+    .mf.f3 { transform: rotateY(90deg) translateZ(12px); } .mf.f4 { transform: rotateY(-90deg) translateZ(12px); }
+    .mf.f5 { transform: rotateX(90deg) translateZ(12px); } .mf.f6 { transform: rotateX(-90deg) translateZ(12px); }
+    @keyframes spinMini { from { transform: rotateX(0) rotateY(0); } to { transform: rotateX(360deg) rotateY(360deg); } }
+    .auth-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; border-radius: 99px; background: var(--ac-soft); color: var(--ac); margin-bottom: 6px; }
+    .auth-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); animation: pulseDot 1.4s infinite; }
+    .btn-3d-ext { background: linear-gradient(135deg, #6C5CE7, #8275FF); box-shadow: 0 6px 16px rgba(108,92,231,0.38); }
+    .btn-3d-ext:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 9px 20px rgba(108,92,231,0.5); }
   </style>
 </head>
 <body>
@@ -66,19 +87,26 @@
     </div>
   </div>
 
-  <div id="authCard" class="card">
-    <strong>Sign in to KinetixQA</strong>
-    <label>API URL</label>
-    <input id="apiUrl" value="https://ext-u03f.onrender.com/api/v1">
-    <label>Email</label>
-    <input id="email" type="email" autocomplete="off" placeholder="qa@company.com">
-    <label>Password</label>
-    <div class="row" style="margin-top:0; align-items:center;">
-      <input id="password" type="password" autocomplete="new-password" placeholder="••••••••">
-      <button id="togglePwdBtn" type="button" class="btn btn-sec btn-sm" style="width:auto;">Show</button>
+  <div id="authCard" class="auth-3d-wrap">
+    <div class="card auth-3d-card">
+      <div class="auth-orb a"></div>
+      <div class="auth-orb b"></div>
+      <div class="mini-cube-wrap"><div class="mini-cube"><div class="mf f1"></div><div class="mf f2"></div><div class="mf f3"></div><div class="mf f4"></div><div class="mf f5"></div><div class="mf f6"></div></div></div>
+      <div class="auth-pill"><span class="auth-pill-dot"></span> LIVE SESSION ENGINE</div>
+      <div style="font-size:14.5px; font-weight:700; margin-bottom:2px;">Sign in to KinetixQA</div>
+      <div style="font-size:11px; color:var(--mut); margin-bottom:6px;">Record flows, test boundaries &amp; capture evidence</div>
+      <label>API URL</label>
+      <input id="apiUrl" value="https://ext-u03f.onrender.com/api/v1">
+      <label>Email</label>
+      <input id="email" type="email" autocomplete="off" placeholder="qa@company.com">
+      <label>Password</label>
+      <div class="row" style="margin-top:0; align-items:center;">
+        <input id="password" type="password" autocomplete="new-password" placeholder="••••••••">
+        <button id="togglePwdBtn" type="button" class="btn btn-sec btn-sm" style="width:auto;">Show</button>
+      </div>
+      <button id="loginBtn" class="btn btn-primary btn-3d-ext">Sign In →</button>
+      <div id="authMsg" class="msg err" style="display:none;"></div>
     </div>
-    <button id="loginBtn" class="btn btn-primary">Sign In</button>
-    <div id="authMsg" class="msg err" style="display:none;"></div>
   </div>
 
   <div id="recorderCard" style="display:none;">

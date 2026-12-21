@@ -26,6 +26,11 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
             <div class="face bottom"></div>
           </div>
         </div>
+        <div class="gyro-rings">
+          <div class="ring r1"></div>
+          <div class="ring r2"></div>
+          <div class="ring r3"></div>
+        </div>
       </div>
 
       <div class="auth-topbar">
@@ -59,6 +64,8 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
         <!-- Right 3D Tilt Login Card -->
         <div class="card-stage">
           <div class="auth-card" [style.transform]="cardTransform()">
+            <div class="card-shimmer"></div>
+            <div class="card-spotlight" [style.background]="spotlightBg()"></div>
             <div class="card-glow"></div>
             <div class="auth-head">
               <div class="eyebrow">Developer &amp; QA Intelligence</div>
@@ -116,16 +123,15 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
       width: 100%; height: 100%; position: relative; transform-style: preserve-3d;
       animation: spinCube 20s linear infinite;
     }
-    .face {
-      position: absolute; width: 96px; height: 96px; border: 1.5px solid var(--accent-primary);
-      background: rgba(130, 117, 255, 0.08); backdrop-filter: blur(4px);
-    }
-    .front { transform: translateZ(48px); }
-    .back { transform: rotateY(180deg) translateZ(48px); }
-    .right { transform: rotateY(90deg) translateZ(48px); }
-    .left { transform: rotateY(-90deg) translateZ(48px); }
-    .top { transform: rotateX(90deg) translateZ(48px); }
-    .bottom { transform: rotateX(-90deg) translateZ(48px); }
+    .face { position: absolute; width: 96px; height: 96px; border: 1.5px solid var(--accent-primary); background: rgba(130, 117, 255, 0.08); }
+    .front { transform: translateZ(48px); } .back { transform: rotateY(180deg) translateZ(48px); }
+    .right { transform: rotateY(90deg) translateZ(48px); } .left { transform: rotateY(-90deg) translateZ(48px); }
+    .top { transform: rotateX(90deg) translateZ(48px); } .bottom { transform: rotateX(-90deg) translateZ(48px); }
+    .gyro-rings { position: absolute; left: 8%; bottom: 12%; width: 220px; height: 220px; perspective: 800px; opacity: 0.35; }
+    .ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px dashed var(--accent-secondary); transform-style: preserve-3d; }
+    .ring.r1 { animation: spinRing1 14s linear infinite; }
+    .ring.r2 { inset: 24px; border-color: var(--accent-primary); border-style: solid; animation: spinRing2 10s linear infinite reverse; }
+    .ring.r3 { inset: 50px; border-color: #fff; opacity: 0.35; animation: spinRing1 8s linear infinite; }
 
     .auth-topbar, .auth-grid { position: relative; z-index: 2; max-width: 1120px; width: 100%; margin: 0 auto; }
     .auth-topbar { display: flex; align-items: center; justify-content: space-between; }
@@ -138,50 +144,28 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
     }
     .brand-txt { font-weight: 800; font-size: 14px; letter-spacing: 0.06em; }
 
-    .auth-grid {
-      flex: 1; display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 48px; align-items: center; padding: 28px 0;
-    }
+    .auth-grid { flex: 1; display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 48px; align-items: center; padding: 28px 0; }
     .hero-col { display: flex; flex-direction: column; gap: 16px; animation: fadeSlideUp 550ms ease; }
-    .pill-tag {
-      display: inline-flex; align-items: center; gap: 8px; width: fit-content;
-      padding: 5px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
-      background: var(--accent-primary-soft); color: var(--accent-primary); border: 1px solid rgba(130, 117, 255, 0.25);
-    }
+    .pill-tag { display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 5px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: var(--accent-primary-soft); color: var(--accent-primary); border: 1px solid rgba(130, 117, 255, 0.25); }
     .pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-secondary); box-shadow: 0 0 8px var(--accent-secondary); animation: pulse 1.6s infinite; }
     .hero-title { font-size: 36px; font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; margin: 0; }
     .hero-title span { background: linear-gradient(135deg, #8275FF, #54D6CE); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
     .hero-sub { font-size: 14.5px; line-height: 1.6; color: var(--text-secondary); margin: 0; max-width: 460px; }
-
-    .float-card-3d {
-      margin-top: 8px; max-width: 420px; padding: 16px 18px; border-radius: 14px;
-      background: var(--surface-primary); border: 1px solid var(--border-default);
-      box-shadow: 0 22px 45px rgba(0, 0, 0, 0.22);
-      transform: rotateY(8deg) rotateX(4deg);
-      animation: floatCard 6s ease-in-out infinite alternate;
-    }
+    .float-card-3d { margin-top: 8px; max-width: 420px; padding: 16px 18px; border-radius: 14px; background: var(--surface-primary); border: 1px solid var(--border-default); box-shadow: 0 22px 45px rgba(0, 0, 0, 0.22); animation: floatCard 6s ease-in-out infinite alternate; }
     .fc-head { display: flex; align-items: center; gap: 6px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border-default); }
     .fc-dot { width: 9px; height: 9px; border-radius: 50%; }
     .fc-dot.r { background: #EF707C; } .fc-dot.y { background: #F1B94F; } .fc-dot.g { background: #35C98A; }
     .fc-title { margin-left: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
     .fc-rows { display: flex; flex-direction: column; gap: 8px; }
     .fc-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 7px 10px; border-radius: 8px; background: var(--surface-secondary); }
-    .fc-ok { color: var(--status-success); font-weight: 600; }
-    .fc-teal { color: var(--accent-secondary); font-weight: 600; }
-    .fc-accent { color: var(--accent-primary); font-weight: 600; }
+    .fc-ok { color: var(--status-success); font-weight: 600; } .fc-teal { color: var(--accent-secondary); font-weight: 600; } .fc-accent { color: var(--accent-primary); font-weight: 600; }
 
     .card-stage { perspective: 1000px; display: flex; justify-content: center; }
-    .auth-card {
-      position: relative; width: 100%; max-width: 420px; padding: 30px; border-radius: 18px;
-      background: var(--surface-primary); border: 1px solid var(--border-strong);
-      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(130, 117, 255, 0.12);
-      transform-style: preserve-3d; transition: transform 140ms ease-out, box-shadow 200ms ease;
-      animation: fadeSlideUp 500ms ease;
-    }
-    .card-glow {
-      position: absolute; inset: -1px; border-radius: 18px; pointer-events: none; z-index: -1;
-      background: linear-gradient(135deg, rgba(130, 117, 255, 0.35), rgba(84, 214, 206, 0.2), transparent 60%);
-      filter: blur(16px); opacity: 0.55;
-    }
+    .auth-card { position: relative; width: 100%; max-width: 420px; padding: 30px; border-radius: 18px; overflow: hidden; background: var(--surface-primary); border: 1px solid rgba(130, 117, 255, 0.25); box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35); transform-style: preserve-3d; transition: transform 140ms ease-out; animation: fadeSlideUp 500ms ease; }
+    .card-shimmer { position: absolute; inset: -150%; pointer-events: none; z-index: 0; background: conic-gradient(from 0deg, transparent 0deg 300deg, rgba(130, 117, 255, 0.25) 330deg, rgba(84, 214, 206, 0.25) 360deg); animation: spinShimmer 8s linear infinite; padding: 1.5px; }
+    .card-spotlight { position: absolute; inset: 0; pointer-events: none; z-index: 0; transition: background 80ms linear; }
+    .auth-head, form, .foot { position: relative; z-index: 1; }
+    .card-glow { position: absolute; inset: -1px; border-radius: 18px; pointer-events: none; z-index: -1; background: linear-gradient(135deg, rgba(130, 117, 255, 0.35), rgba(84, 214, 206, 0.2), transparent 60%); filter: blur(16px); opacity: 0.55; }
     .auth-head { margin-bottom: 18px; }
     h1 { font-size: 22px; font-weight: 700; margin: 6px 0 4px; letter-spacing: -0.02em; }
     .subtitle { color: var(--text-secondary); font-size: 13px; margin: 0; }
@@ -210,6 +194,9 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
     .foot { text-align: center; margin: 16px 0 0; font-size: 12.5px; color: var(--text-secondary); }
 
     @keyframes spinCube { from { transform: rotateX(0deg) rotateY(0deg); } to { transform: rotateX(360deg) rotateY(360deg); } }
+    @keyframes spinRing1 { from { transform: rotateX(65deg) rotateZ(0deg); } to { transform: rotateX(65deg) rotateZ(360deg); } }
+    @keyframes spinRing2 { from { transform: rotateY(65deg) rotateZ(0deg); } to { transform: rotateY(65deg) rotateZ(360deg); } }
+    @keyframes spinShimmer { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     @keyframes floatOrb { from { transform: translate(0, 0) scale(1); } to { transform: translate(30px, 24px) scale(1.08); } }
     @keyframes floatCard { from { transform: rotateY(8deg) rotateX(4deg) translateY(0); } to { transform: rotateY(4deg) rotateX(2deg) translateY(-10px); } }
     @keyframes gridDrift { from { background-position: 0 0; } to { background-position: 0 48px; } }
@@ -234,6 +221,7 @@ export class LoginComponent {
   error = signal<string | null>(null);
   showPwd = signal(false);
   cardTransform = signal('rotateX(0deg) rotateY(0deg)');
+  spotlightBg = signal('radial-gradient(320px circle at 50% 50%, rgba(130,117,255,0.12), transparent 65%)');
 
   form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -241,9 +229,12 @@ export class LoginComponent {
   });
 
   onMouseMove(e: MouseEvent) {
-    const rx = ((e.clientY / window.innerHeight) - 0.5) * -8;
-    const ry = ((e.clientX / window.innerWidth) - 0.5) * 10;
+    const rx = ((e.clientY / window.innerHeight) - 0.5) * -10;
+    const ry = ((e.clientX / window.innerWidth) - 0.5) * 12;
     this.cardTransform.set(`rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`);
+    const px = Math.round((e.clientX / window.innerWidth) * 100);
+    const py = Math.round((e.clientY / window.innerHeight) * 100);
+    this.spotlightBg.set(`radial-gradient(360px circle at ${px}% ${py}%, rgba(130,117,255,0.16), transparent 65%)`);
   }
 
   resetTilt() {
