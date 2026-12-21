@@ -65,10 +65,6 @@ import { environment } from '../../environments/environment';
             <span class="nav-ic">⚡</span>
             <span class="nav-txt" *ngIf="!collapsed">Input Tester</span>
           </a>
-          <a *ngIf="auth.isAdmin() || auth.isQa()" routerLink="/qa-verification" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
-            <span class="nav-ic">✓</span>
-            <span class="nav-txt" *ngIf="!collapsed">Self-Test QA</span>
-          </a>
           <a *ngIf="auth.isAdmin() || auth.isQa()" routerLink="/analytics" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">◔</span>
             <span class="nav-txt" *ngIf="!collapsed">Insights</span>

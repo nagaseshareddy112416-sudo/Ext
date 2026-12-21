@@ -265,7 +265,7 @@ export class NotificationsPageComponent {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, ThemeSwitcherComponent, DataTableComponent],
+  imports: [CommonModule, FormsModule, RouterModule, PageHeaderComponent, ThemeSwitcherComponent, DataTableComponent],
   template: `
     <app-page-header
       eyebrow="Preferences &amp; Access"
@@ -277,6 +277,7 @@ export class NotificationsPageComponent {
       <button type="button" class="tab-btn" [class.active]="tab === 'profile'" (click)="tab = 'profile'">Profile</button>
       <button type="button" class="tab-btn" [class.active]="tab === 'org'" (click)="tab = 'org'">Organization</button>
       <button type="button" class="tab-btn" [class.active]="tab === 'perms'" (click)="tab = 'perms'">Permissions</button>
+      <button type="button" class="tab-btn" *ngIf="auth.isAdmin() || auth.isQa()" [class.active]="tab === 'selftest'" (click)="tab = 'selftest'">Self-Test QA</button>
     </div>
 
     <div class="card settings-card" *ngIf="tab === 'profile'">
@@ -310,6 +311,13 @@ export class NotificationsPageComponent {
         </tbody>
       </app-data-table>
     </div>
+    <div class="card settings-card" *ngIf="tab === 'selftest' && (auth.isAdmin() || auth.isQa())">
+      <h3 class="section-heading" style="margin-bottom:8px;">Self-Test QA &amp; Release Gate</h3>
+      <p style="color:var(--text-secondary); font-size:13px; margin:0 0 14px;">
+        Verify KinetixQA's internal bug detection, severity/priority rules, report accuracy, field boundaries, and statistics against controlled fixtures.
+      </p>
+      <a routerLink="/qa-verification" class="btn btn-primary">Open Self-Test QA</a>
+    </div>
   `,
   styles: [`
     .settings-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
@@ -328,7 +336,7 @@ export class SettingsComponent {
   private http = inject(HttpClient);
   auth = inject(AuthService);
   private notifs = inject(NotificationService);
-  tab: 'profile' | 'org' | 'perms' = 'profile';
+  tab: 'profile' | 'org' | 'perms' | 'selftest' = 'profile';
   fullName = this.auth.user()?.fullName || '';
   jobTitle = this.auth.user()?.jobTitle || '';
 
