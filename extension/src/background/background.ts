@@ -21,7 +21,7 @@ interface RecordingState {
 
 const DEFAULT_STATE: RecordingState = {
   state: 'idle',
-  apiUrl: 'http://localhost:5143/api/v1',
+  apiUrl: 'https://ext-u03f.onrender.com/api/v1',
   accessToken: null,
   organizationId: null,
   projectId: null,

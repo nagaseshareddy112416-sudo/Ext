@@ -1,6 +1,6 @@
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-let apiUrl = 'http://localhost:5143/api/v1';
+let apiUrl = 'https://ext-u03f.onrender.com/api/v1';
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
 let orgId: string | null = null;
@@ -119,7 +119,7 @@ async function loadDevAssignedBugs() {
       btn.className = 'btn btn-sec btn-sm';
       btn.style.textAlign = 'left';
       btn.textContent = `${b.bugKey}: ${b.title}`;
-      btn.onclick = () => chrome.tabs.create({ url: `http://localhost:4200/bugs/${b.id}` });
+      btn.onclick = () => chrome.tabs.create({ url: `https://frontend-iota-six-fy27e65pgk.vercel.app/bugs/${b.id}` });
       list.appendChild(btn);
     }
   } catch { /* ignore */ }
@@ -408,8 +408,8 @@ $('genBugBtn').onclick = async () => {
   }
 };
 
-$('openDashBtn').onclick = () => chrome.tabs.create({ url: 'http://localhost:4200/bugs' });
-$('openBreakerBtn').onclick = () => chrome.tabs.create({ url: 'http://localhost:4200/testing' });
+$('openDashBtn').onclick = () => chrome.tabs.create({ url: 'https://frontend-iota-six-fy27e65pgk.vercel.app/bugs' });
+$('openBreakerBtn').onclick = () => chrome.tabs.create({ url: 'https://frontend-iota-six-fy27e65pgk.vercel.app/testing' });
 
 window.setInterval(async () => {
   const s = await chrome.runtime.sendMessage({ type: 'REPRO_GET_STATE' });
