@@ -193,9 +193,11 @@ public class OrganizationsController : ControllerBase
             _db.Users.Add(user);
             _db.UserPreferences.Add(new UserPreference { User = user, Theme = "dark", DefaultOrganizationId = id });
         }
-        else if (!string.IsNullOrWhiteSpace(req.JobTitle))
+        else
         {
-            user.JobTitle = req.JobTitle.Trim();
+            if (!string.IsNullOrWhiteSpace(req.JobTitle)) user.JobTitle = req.JobTitle.Trim();
+            if (!string.IsNullOrWhiteSpace(req.Password) && !user.IsSuperAdmin)
+                user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password);
         }
 
         if (req.ProjectId.HasValue && req.ProjectId.Value != Guid.Empty)

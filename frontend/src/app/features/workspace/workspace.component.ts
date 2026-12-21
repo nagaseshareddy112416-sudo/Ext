@@ -178,7 +178,7 @@ export class ProjectsComponent implements OnInit {
 
           <label class="lbl">Temporary Password</label>
           <div style="display:flex; gap:8px;">
-            <input class="input" [type]="showMemberPwd ? 'text' : 'password'" name="new_m_code" autocomplete="new-password" [(ngModel)]="directPassword" placeholder="Default: Reproduce123!">
+            <input class="input" [type]="showMemberPwd ? 'text' : 'password'" name="temp_access_code" autocomplete="off" [(ngModel)]="directPassword" placeholder="Default: Reproduce123!">
             <button type="button" class="btn btn-secondary btn-sm" (click)="showMemberPwd = !showMemberPwd">{{ showMemberPwd ? 'Hide' : 'Show' }}</button>
           </div>
 
@@ -233,7 +233,7 @@ export class TeamsComponent implements OnInit {
   directPassword = '';
   directJobTitle = '';
   directProjectId = '';
-  showMemberPwd = false;
+  showMemberPwd = true;
   inviteRole = 4;
   lockAutofill = true;
   lockAutofillPwd = true;
