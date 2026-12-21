@@ -138,7 +138,7 @@ public class SessionsController : ControllerBase
     {
         var project = await _db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == req.ProjectId, ct)
                       ?? throw new NotFoundException("Project not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(project.OrganizationId, OrganizationRole.Tester, ct);
+        await _tenantAuth.EnsureProjectAccessAsync(project.Id, OrganizationRole.Developer, ct);
 
         var userId = _currentUser.UserId!.Value;
         var session = new BrowserSession
@@ -177,7 +177,7 @@ public class SessionsController : ControllerBase
     {
         var session = await _db.BrowserSessions.FirstOrDefaultAsync(s => s.Id == id, ct)
                       ?? throw new NotFoundException("Session not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(session.OrganizationId, OrganizationRole.Tester, ct);
+        await _tenantAuth.EnsureOrganizationAccessAsync(session.OrganizationId, OrganizationRole.Developer, ct);
 
         if (req.Steps is { Count: > 0 })
         {
@@ -262,7 +262,7 @@ public class SessionsController : ControllerBase
     {
         var session = await _db.BrowserSessions.FirstOrDefaultAsync(s => s.Id == id, ct)
                       ?? throw new NotFoundException("Session not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(session.OrganizationId, OrganizationRole.Tester, ct);
+        await _tenantAuth.EnsureOrganizationAccessAsync(session.OrganizationId, OrganizationRole.Developer, ct);
 
         if (file.Length == 0 || file.Length > 10 * 1024 * 1024)
             return BadRequest(ApiResponse<object>.Fail("Invalid screenshot file size."));
@@ -298,7 +298,7 @@ public class SessionsController : ControllerBase
     {
         var session = await _db.BrowserSessions.FirstOrDefaultAsync(s => s.Id == id, ct)
                       ?? throw new NotFoundException("Session not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(session.OrganizationId, OrganizationRole.Tester, ct);
+        await _tenantAuth.EnsureOrganizationAccessAsync(session.OrganizationId, OrganizationRole.Developer, ct);
 
         session.Status = SessionStatus.Completed;
         session.EndedAt = DateTime.UtcNow;
@@ -313,7 +313,7 @@ public class SessionsController : ControllerBase
     {
         var session = await _db.BrowserSessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct)
                       ?? throw new NotFoundException("Session not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(session.OrganizationId, OrganizationRole.Tester, ct);
+        await _tenantAuth.EnsureOrganizationAccessAsync(session.OrganizationId, OrganizationRole.Developer, ct);
 
         var bug = await _bugGen.GenerateFromSessionAsync(id, _currentUser.UserId!.Value, req, ct);
         if (!bug.IsDraft)

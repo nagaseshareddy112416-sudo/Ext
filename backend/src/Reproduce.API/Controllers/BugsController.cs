@@ -150,7 +150,7 @@ public class BugsController : ControllerBase
     {
         var project = await _db.Projects.FirstOrDefaultAsync(p => p.Id == req.ProjectId, ct)
                       ?? throw new NotFoundException("Project not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(project.OrganizationId, OrganizationRole.Tester, ct);
+        await _tenantAuth.EnsureProjectAccessAsync(project.Id, OrganizationRole.Developer, ct);
 
         var userId = _currentUser.UserId!.Value;
         var seq = project.NextBugSequence;
@@ -249,7 +249,7 @@ public class BugsController : ControllerBase
     {
         var bug = await _db.BugReports.FirstOrDefaultAsync(b => b.Id == id, ct)
                   ?? throw new NotFoundException("Bug report not found.");
-        await _tenantAuth.EnsureOrganizationAccessAsync(bug.OrganizationId, OrganizationRole.Tester, ct);
+        await _tenantAuth.EnsureOrganizationAccessAsync(bug.OrganizationId, OrganizationRole.Developer, ct);
 
         var actorId = _currentUser.UserId!.Value;
         bug.AssigneeId = req.AssigneeId;
