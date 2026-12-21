@@ -79,17 +79,17 @@ import { UserAvatarComponent } from '../shared/ui';
             <span class="nav-ic">⌖</span>
             <span class="nav-txt" *ngIf="!collapsed">Issues</span>
           </a>
-          <a routerLink="/sessions" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+          <a *ngIf="!auth.isDeveloper()" routerLink="/sessions" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">▶</span>
             <span class="nav-txt" *ngIf="!collapsed">Recordings</span>
           </a>
-          <a *ngIf="!auth.isAdmin() && !auth.isTeamLead()" routerLink="/bugs" [queryParams]="{ reportedByMe: true }" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
+          <a *ngIf="!auth.isAdmin() && !auth.isTeamLead() && !auth.isDeveloper()" routerLink="/bugs" [queryParams]="{ reportedByMe: true }" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">⚑</span>
             <span class="nav-txt" *ngIf="!collapsed">My Reports</span>
           </a>
         </div>
 
-        <div class="nav-group">
+        <div class="nav-group" *ngIf="!auth.isDeveloper()">
           <div class="nav-label" *ngIf="!collapsed">Testing &amp; BI</div>
           <a routerLink="/testing" routerLinkActive="active" class="nav-item" (click)="mobileClose.emit()">
             <span class="nav-ic">⚡</span>

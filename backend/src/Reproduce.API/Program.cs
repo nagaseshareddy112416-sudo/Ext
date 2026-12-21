@@ -279,6 +279,7 @@ using (var scope = app.Services.CreateScope())
                 ""CreatedAt"" timestamp with time zone NOT NULL,
                 ""UpdatedAt"" timestamp with time zone NOT NULL
             );
+            ALTER TABLE testing_tasks ADD COLUMN IF NOT EXISTS ""SessionId"" uuid NULL;
 
             UPDATE users SET ""IsSuperAdmin"" = true WHERE lower(""Email"") IN ('superadmin@gmail.com', 'admin@gmail.com') AND ""IsSuperAdmin"" = false;
         ");

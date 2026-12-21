@@ -2,6 +2,7 @@ import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, AuthService } from '../../core/services/auth.service';
 import { WorkspaceContextService } from '../../core/services/workspace-context.service';
@@ -11,7 +12,7 @@ import { DataTableComponent, EmptyStateComponent, LoadingSkeletonComponent, Page
 @Component({
   selector: 'app-tasks',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, DataTableComponent, LoadingSkeletonComponent, EmptyStateComponent],
+  imports: [CommonModule, FormsModule, RouterModule, PageHeaderComponent, DataTableComponent, LoadingSkeletonComponent, EmptyStateComponent],
   template: `
     <app-page-header
       [eyebrow]="auth.isTeamLead() || auth.isAdmin() ? 'Task Management' : 'My Assignments'"
@@ -47,6 +48,11 @@ import { DataTableComponent, EmptyStateComponent, LoadingSkeletonComponent, Page
           </select>
         </div>
       </div>
+      <label class="lbl">Attach Recorded Session (optional)</label>
+      <select class="select" [(ngModel)]="newTask.sessionId">
+        <option [ngValue]="null">No recording attached</option>
+        <option *ngFor="let s of sessions()" [value]="s.id">{{ s.title || s.applicationUrl }} ({{ s.stepCount }} steps)</option>
+      </select>
       <label class="lbl">Task Title</label>
       <input class="input" [(ngModel)]="newTask.title" placeholder="Verify checkout form boundary validation">
       <label class="lbl">Description</label>
@@ -63,6 +69,7 @@ import { DataTableComponent, EmptyStateComponent, LoadingSkeletonComponent, Page
             <th>Task</th>
             <th>Project</th>
             <th>Assignee</th>
+            <th>Recording</th>
             <th>Status</th>
             <th>Update</th>
           </tr>
@@ -75,6 +82,10 @@ import { DataTableComponent, EmptyStateComponent, LoadingSkeletonComponent, Page
             </td>
             <td>{{ t.projectName }}</td>
             <td>{{ t.assignedToName }}</td>
+            <td>
+              <a *ngIf="t.sessionId" [routerLink]="['/sessions', t.sessionId]" class="btn btn-secondary btn-sm">▶ Play Recording</a>
+              <span *ngIf="!t.sessionId" class="muted">—</span>
+            </td>
             <td><span class="badge accent">{{ statusLabel(t.status) }}</span></td>
             <td>
               <select class="select" style="max-width:150px;" [ngModel]="t.status" (ngModelChange)="updateStatus(t, $event)">
@@ -109,9 +120,12 @@ export class TasksComponent implements OnInit {
 
   tasks = signal<any[]>([]);
   members = signal<any[]>([]);
+  sessions = signal<any[]>([]);
   loading = signal(false);
   showForm = signal(false);
-  newTask = { projectId: '', assignedToUserId: '', title: '', description: '', priority: 3 };
+  newTask: { projectId: string; assignedToUserId: string; title: string; description: string; priority: number; sessionId: string | null } = {
+    projectId: '', assignedToUserId: '', title: '', description: '', priority: 3, sessionId: null
+  };
 
   constructor() {
     effect(() => {
@@ -142,6 +156,11 @@ export class TasksComponent implements OnInit {
       next: r => { this.loading.set(false); this.tasks.set(r.data || []); },
       error: () => this.loading.set(false)
     });
+    if (this.auth.hasPermission('task.assign')) {
+      this.http.get<ApiResponse<any>>(`${environment.apiUrl}/sessions`, { params }).subscribe({
+        next: r => this.sessions.set(r.data?.items || [])
+      });
+    }
   }
 
   createTask() {

@@ -31,7 +31,7 @@ public class TasksController : ControllerBase
         _perms = perms;
     }
 
-    public record CreateTaskRequest(Guid ProjectId, string Title, string? Description, Guid AssignedToUserId, BugPriority Priority = BugPriority.Normal, DateTime? DueDate = null);
+    public record CreateTaskRequest(Guid ProjectId, string Title, string? Description, Guid AssignedToUserId, BugPriority Priority = BugPriority.Normal, DateTime? DueDate = null, Guid? SessionId = null);
     public record UpdateTaskStatusRequest(TestingTaskStatus Status);
 
     [HttpGet]
@@ -72,6 +72,7 @@ public class TasksController : ControllerBase
                 t.Id,
                 t.ProjectId,
                 ProjectName = t.Project.Name,
+                t.SessionId,
                 t.Title,
                 t.Description,
                 t.AssignedToUserId,
@@ -105,6 +106,7 @@ public class TasksController : ControllerBase
         {
             OrganizationId = project.OrganizationId,
             ProjectId = req.ProjectId,
+            SessionId = req.SessionId,
             Title = req.Title.Trim(),
             Description = req.Description?.Trim(),
             AssignedToUserId = req.AssignedToUserId,

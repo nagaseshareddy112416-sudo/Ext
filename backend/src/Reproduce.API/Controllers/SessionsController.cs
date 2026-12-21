@@ -49,6 +49,8 @@ public class SessionsController : ControllerBase
         CancellationToken ct = default)
     {
         var orgId = await _tenantAuth.ResolveAndAuthorizeOrganizationAsync(organizationId, null, ct);
+        var role = await _tenantAuth.EnsureOrganizationAccessAsync(orgId, null, ct);
+        var userId = _currentUser.UserId!.Value;
         var allowedProjectIds = await _tenantAuth.GetAuthorizedProjectIdsAsync(orgId, ct);
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -62,6 +64,16 @@ public class SessionsController : ControllerBase
         else if (allowedProjectIds is not null)
         {
             query = query.Where(s => allowedProjectIds.Contains(s.ProjectId));
+        }
+
+        if (!await _tenantAuth.IsSuperAdminAsync(ct))
+        {
+            if (role == OrganizationRole.Tester)
+                query = query.Where(s => s.UserId == userId);
+            else if (role == OrganizationRole.Developer)
+                query = query.Where(s =>
+                    _db.BugReports.Any(b => b.SessionId == s.Id && b.AssigneeId == userId) ||
+                    _db.TestingTasks.Any(t => t.SessionId == s.Id && t.AssignedToUserId == userId));
         }
         if (status.HasValue) query = query.Where(s => s.Status == status.Value);
 
