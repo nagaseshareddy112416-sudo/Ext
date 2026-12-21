@@ -119,7 +119,7 @@ async function loadDevAssignedBugs() {
       btn.className = 'btn btn-sec btn-sm';
       btn.style.textAlign = 'left';
       btn.textContent = `${b.bugKey}: ${b.title}`;
-      btn.onclick = () => chrome.tabs.create({ url: `https://ext-tester.vercel.app/bugs/${b.id}` });
+      btn.onclick = () => chrome.tabs.create({ url: `https://kinetixqa.vercel.app/bugs/${b.id}` });
       list.appendChild(btn);
     }
   } catch { /* ignore */ }
@@ -408,8 +408,8 @@ $('genBugBtn').onclick = async () => {
   }
 };
 
-$('openDashBtn').onclick = () => chrome.tabs.create({ url: 'https://ext-tester.vercel.app/bugs' });
-$('openBreakerBtn').onclick = () => chrome.tabs.create({ url: 'https://ext-tester.vercel.app/testing' });
+$('openDashBtn').onclick = () => chrome.tabs.create({ url: 'https://kinetixqa.vercel.app/bugs' });
+$('openBreakerBtn').onclick = () => chrome.tabs.create({ url: 'https://kinetixqa.vercel.app/testing' });
 
 window.setInterval(async () => {
   const s = await chrome.runtime.sendMessage({ type: 'REPRO_GET_STATE' });
