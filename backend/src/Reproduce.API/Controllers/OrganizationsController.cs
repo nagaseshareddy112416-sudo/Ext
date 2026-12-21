@@ -167,7 +167,7 @@ public class OrganizationsController : ControllerBase
         return Ok(ApiResponse<object>.Ok(new { updated = true }));
     }
 
-    public record DirectAddMemberRequest(string Email, string FullName, OrganizationRole Role, string? Password);
+    public record DirectAddMemberRequest(string Email, string FullName, OrganizationRole Role, string? Password, string? JobTitle = null, Guid? ProjectId = null);
 
     [HttpPost("{id:guid}/members/direct")]
     public async Task<ActionResult<ApiResponse<MemberDto>>> DirectAddMember(Guid id, [FromBody] DirectAddMemberRequest req, CancellationToken ct)
@@ -185,12 +185,33 @@ public class OrganizationsController : ControllerBase
             {
                 Email = email,
                 FullName = string.IsNullOrWhiteSpace(req.FullName) ? email.Split('@')[0] : req.FullName.Trim(),
+                JobTitle = string.IsNullOrWhiteSpace(req.JobTitle) ? null : req.JobTitle.Trim(),
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(pwd),
                 EmailVerified = true,
                 IsActive = true
             };
             _db.Users.Add(user);
             _db.UserPreferences.Add(new UserPreference { User = user, Theme = "dark", DefaultOrganizationId = id });
+        }
+        else if (!string.IsNullOrWhiteSpace(req.JobTitle))
+        {
+            user.JobTitle = req.JobTitle.Trim();
+        }
+
+        if (req.ProjectId.HasValue && req.ProjectId.Value != Guid.Empty)
+        {
+            var validProj = await _db.Projects.AnyAsync(p => p.Id == req.ProjectId.Value && p.OrganizationId == id, ct);
+            if (validProj && !await _db.ProjectMembers.AnyAsync(pm => pm.ProjectId == req.ProjectId.Value && pm.UserId == user.Id, ct))
+            {
+                _db.ProjectMembers.Add(new ProjectMember
+                {
+                    OrganizationId = id,
+                    ProjectId = req.ProjectId.Value,
+                    UserId = user.Id,
+                    AssignedRole = req.Role,
+                    AssignedByUserId = _currentUser.UserId
+                });
+            }
         }
 
         var existing = await _db.OrganizationMembers.FirstOrDefaultAsync(m => m.OrganizationId == id && m.UserId == user.Id, ct);

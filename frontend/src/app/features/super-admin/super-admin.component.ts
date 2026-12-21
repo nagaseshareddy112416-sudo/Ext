@@ -18,8 +18,63 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
       eyebrow="Platform Control · Super Admin"
       title="Super Admin Portal"
       subtitle="Approve organization registrations, manage tenants, and monitor all projects and users across KinetixQA">
+      <button type="button" class="btn btn-primary btn-sm" (click)="showCreateOrg.set(!showCreateOrg())">
+        {{ showCreateOrg() ? 'Close Form' : '+ Create Organization' }}
+      </button>
       <button type="button" class="btn btn-secondary btn-sm" (click)="loadAll()">Refresh</button>
     </app-page-header>
+
+    <div class="card create-org-card" *ngIf="showCreateOrg()">
+      <h3 class="section-heading">Create Organization &amp; Org Admin</h3>
+      <p class="muted" style="margin:4px 0 12px;">Provision a new active organization, its primary Organization Admin account, and an initial project.</p>
+      <form (ngSubmit)="createOrganization()">
+        <div class="form-grid-3">
+          <div>
+            <label class="lbl">Organization Name *</label>
+            <input class="input" name="org_name" [(ngModel)]="newOrg.name" placeholder="e.g. Acme FinTech" required>
+          </div>
+          <div>
+            <label class="lbl">Plan Tier</label>
+            <select class="select" name="org_plan" [(ngModel)]="newOrg.planTier">
+              <option value="enterprise">Enterprise</option>
+              <option value="pro">Pro</option>
+              <option value="starter">Starter</option>
+            </select>
+          </div>
+          <div>
+            <label class="lbl">Description</label>
+            <input class="input" name="org_desc" [(ngModel)]="newOrg.description" placeholder="QA & Engineering workspace">
+          </div>
+          <div>
+            <label class="lbl">Org Admin Name *</label>
+            <input class="input" name="admin_name" [(ngModel)]="newOrg.adminFullName" placeholder="e.g. Priya Admin" required>
+          </div>
+          <div>
+            <label class="lbl">Org Admin Email *</label>
+            <input class="input" type="email" name="admin_email" [(ngModel)]="newOrg.adminEmail" placeholder="priya@acme.com" required>
+          </div>
+          <div>
+            <label class="lbl">Temporary Password</label>
+            <input class="input" type="text" name="admin_pwd" [(ngModel)]="newOrg.adminPassword" placeholder="Default: 12345678">
+          </div>
+          <div>
+            <label class="lbl">Initial Project Name</label>
+            <input class="input" name="proj_name" [(ngModel)]="newOrg.defaultProjectName" placeholder="Default Web App">
+          </div>
+          <div>
+            <label class="lbl">Project Key</label>
+            <input class="input" name="proj_key" [(ngModel)]="newOrg.defaultProjectKey" placeholder="APP">
+          </div>
+          <div>
+            <label class="lbl">Project URL</label>
+            <input class="input" name="proj_url" [(ngModel)]="newOrg.defaultProjectUrl" placeholder="https://app.acme.com">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;" [disabled]="!newOrg.name.trim() || !newOrg.adminEmail.trim()">
+          Create &amp; Activate Organization
+        </button>
+      </form>
+    </div>
 
     <div class="kpi-grid" *ngIf="dashboard() as d">
       <app-stat-card label="Total Organizations" [value]="d.totalOrganizations" tone="accent"></app-stat-card>
@@ -196,6 +251,9 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
   `,
   styles: [`
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .create-org-card { margin-bottom: 18px; }
+    .form-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 14px; }
+    .lbl { display: block; font-size: 11.5px; color: var(--text-secondary); margin: 4px 0; }
     .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
     .tab-btn {
       background: var(--surface-primary); border: 1px solid var(--border-default); color: var(--text-secondary);
@@ -219,6 +277,18 @@ export class SuperAdminComponent implements OnInit {
   private router = inject(Router);
 
   tab: 'orgs' | 'requests' | 'projects' | 'users' | 'audit' = 'orgs';
+  showCreateOrg = signal(false);
+  newOrg = {
+    name: '',
+    description: '',
+    planTier: 'enterprise',
+    adminFullName: '',
+    adminEmail: '',
+    adminPassword: '',
+    defaultProjectName: 'Default Web App',
+    defaultProjectKey: 'APP',
+    defaultProjectUrl: 'https://staging.example.com'
+  };
   orgSearch = '';
   orgStatusFilter = '';
   dashboard = signal<any>(null);
@@ -267,6 +337,20 @@ export class SuperAdminComponent implements OnInit {
     this.http.post(`${environment.apiUrl}/super-admin/organizations/${o.id}/review`, { reviewerNotes: notes }).subscribe(() => {
       this.notifs.pushToast('Under Review', `${o.name} marked under review.`, 'info');
       this.loadAll();
+    });
+  }
+
+  createOrganization() {
+    if (!this.newOrg.name.trim() || !this.newOrg.adminEmail.trim()) return;
+    this.http.post(`${environment.apiUrl}/super-admin/organizations`, this.newOrg).subscribe({
+      next: () => {
+        this.notifs.pushToast('Organization Created', `${this.newOrg.name} is now active.`, 'success');
+        this.newOrg.name = this.newOrg.description = this.newOrg.adminFullName = this.newOrg.adminEmail = this.newOrg.adminPassword = '';
+        this.showCreateOrg.set(false);
+        this.auth.refreshMe().subscribe();
+        this.loadAll();
+      },
+      error: err => this.notifs.pushToast('Failed', err?.error?.message || 'Unable to create organization.', 'error')
     });
   }
 

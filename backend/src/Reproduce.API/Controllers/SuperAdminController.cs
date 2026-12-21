@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +38,16 @@ public class SuperAdminController : ControllerBase
     public record RejectOrganizationRequest(string? Reason);
     public record ReviewOrganizationRequest(string? ReviewerNotes);
     public record UpdateOrganizationStatusRequest(OrganizationStatus Status);
+    public record CreateOrgBySuperAdminRequest(
+        string Name,
+        string? Description,
+        string? PlanTier,
+        string AdminFullName,
+        string AdminEmail,
+        string? AdminPassword,
+        string? DefaultProjectName,
+        string? DefaultProjectKey,
+        string? DefaultProjectUrl);
 
     [HttpGet("dashboard")]
     public async Task<ActionResult<ApiResponse<object>>> GetPlatformDashboard(CancellationToken ct)
@@ -102,6 +113,61 @@ public class SuperAdminController : ControllerBase
             .ToListAsync(ct);
 
         return Ok(ApiResponse<IReadOnlyList<object>>.Ok(items));
+    }
+
+    [HttpPost("organizations")]
+    public async Task<ActionResult<ApiResponse<object>>> CreateOrganization([FromBody] CreateOrgBySuperAdminRequest req, CancellationToken ct)
+    {
+        await _tenantAuth.EnsureSuperAdminAsync(ct);
+        if (string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(req.AdminEmail))
+            return BadRequest(ApiResponse<object>.Fail("Organization Name and Admin Email are required."));
+
+        var email = req.AdminEmail.Trim().ToLowerInvariant();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        if (user is null)
+        {
+            var pwd = string.IsNullOrWhiteSpace(req.AdminPassword) ? "12345678" : req.AdminPassword;
+            user = new User
+            {
+                Email = email,
+                FullName = string.IsNullOrWhiteSpace(req.AdminFullName) ? email.Split('@')[0] : req.AdminFullName.Trim(),
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(pwd),
+                EmailVerified = true,
+                IsActive = true
+            };
+            _db.Users.Add(user);
+            _db.UserPreferences.Add(new UserPreference { User = user, Theme = "dark" });
+        }
+
+        var cleanSlug = new string(req.Name.ToLowerInvariant().Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-').ToArray()).Trim().Replace(' ', '-');
+        if (string.IsNullOrWhiteSpace(cleanSlug)) cleanSlug = "org";
+
+        var org = new Organization
+        {
+            Name = req.Name.Trim(),
+            Slug = $"{cleanSlug}-{RandomNumberGenerator.GetHexString(4).ToLowerInvariant()}",
+            Description = req.Description?.Trim(),
+            PlanTier = string.IsNullOrWhiteSpace(req.PlanTier) ? "enterprise" : req.PlanTier.Trim().ToLowerInvariant(),
+            Status = OrganizationStatus.Active,
+            ApprovedAt = DateTime.UtcNow,
+            ApprovedByUserId = _currentUser.UserId
+        };
+        var member = new OrganizationMember { Organization = org, User = user, Role = OrganizationRole.Owner, IsActive = true };
+
+        var projName = string.IsNullOrWhiteSpace(req.DefaultProjectName) ? "Default Web App" : req.DefaultProjectName.Trim();
+        var projKey = string.IsNullOrWhiteSpace(req.DefaultProjectKey) ? "APP" : req.DefaultProjectKey.Trim().ToUpperInvariant();
+        var projUrl = string.IsNullOrWhiteSpace(req.DefaultProjectUrl) ? "https://staging.example.com" : req.DefaultProjectUrl.Trim();
+        var project = new Project { Organization = org, Name = projName, Key = projKey, BaseUrl = projUrl, Description = "Initial project workspace" };
+        var env = new ProjectEnvironment { OrganizationId = org.Id, Project = project, Name = "Staging", Type = EnvironmentType.Staging, BaseUrl = projUrl, AllowReplay = true, AllowBreakerTesting = true, IsDefault = true };
+
+        _db.Organizations.Add(org);
+        _db.OrganizationMembers.Add(member);
+        _db.Projects.Add(project);
+        _db.Environments.Add(env);
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(org.Id, _currentUser.UserId, "OrganizationCreatedBySuperAdmin", "Organization", org.Id, null, ct);
+
+        return Ok(ApiResponse<object>.Ok(new { org.Id, org.Name, org.Slug, org.Status }, "Organization created and activated."));
     }
 
     [HttpPost("organizations/{id:guid}/approve")]

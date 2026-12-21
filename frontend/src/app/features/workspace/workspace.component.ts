@@ -140,25 +140,52 @@ export class ProjectsComponent implements OnInit {
       </div>
 
       <div class="card">
-        <h3 class="section-heading">Add Member Directly</h3>
-        <p class="sub-txt">Creates or links a developer or QA account immediately for bug assignment.</p>
-        <div class="add-member-fields">
-          <label class="lbl">Full Name</label>
-          <input class="input" name="new_m_name" autocomplete="one-time-code" [(ngModel)]="directName" placeholder="e.g. Rohan Dev">
-          <label class="lbl">Work Email</label>
-          <input class="input" type="text" name="new_m_addr" autocomplete="one-time-code" [(ngModel)]="directEmail" placeholder="developer@company.com">
+        <h3 class="section-heading">Create User for Organization</h3>
+        <p class="sub-txt">Add a Team Lead, Employee / Tester, Developer, or Organization Admin and optionally assign them to a project.</p>
+        <form (ngSubmit)="addDirect()" class="add-member-fields">
+          <div class="form-row-2">
+            <div>
+              <label class="lbl">Full Name *</label>
+              <input class="input" name="new_m_name" autocomplete="off" [(ngModel)]="directName" placeholder="e.g. Rohan Sharma" required>
+            </div>
+            <div>
+              <label class="lbl">Job Title</label>
+              <input class="input" name="new_m_title" autocomplete="off" [(ngModel)]="directJobTitle" placeholder="e.g. QA Tester / Developer">
+            </div>
+          </div>
+
+          <label class="lbl">Work Email *</label>
+          <input class="input" type="email" name="new_m_addr" autocomplete="off" [(ngModel)]="directEmail" placeholder="rohan@company.com" required>
+
+          <div class="form-row-2">
+            <div>
+              <label class="lbl">Role *</label>
+              <select class="select" name="new_m_role" [(ngModel)]="inviteRole">
+                <option [ngValue]="2">Organization Admin</option>
+                <option [ngValue]="3">Team Lead</option>
+                <option [ngValue]="4">Employee / Tester</option>
+                <option [ngValue]="5">Developer</option>
+              </select>
+            </div>
+            <div>
+              <label class="lbl">Assign to Project</label>
+              <select class="select" name="new_m_proj" [(ngModel)]="directProjectId">
+                <option value="">All / Assign Later</option>
+                <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
+              </select>
+            </div>
+          </div>
+
           <label class="lbl">Temporary Password</label>
-          <input class="input" type="text" name="new_m_code" autocomplete="one-time-code" [(ngModel)]="directPassword" placeholder="Default: Reproduce123!">
-          <label class="lbl">Role</label>
-          <select class="select" name="new_m_role" [(ngModel)]="inviteRole">
-            <option [ngValue]="2">Administrator</option>
-            <option [ngValue]="3">QA Lead</option>
-            <option [ngValue]="4">Tester</option>
-            <option [ngValue]="5">Developer</option>
-            <option [ngValue]="6">Viewer</option>
-          </select>
-          <button type="button" class="btn btn-primary" style="margin-top:14px; width:100%;" (click)="addDirect()">Add Member</button>
-        </div>
+          <div style="display:flex; gap:8px;">
+            <input class="input" [type]="showMemberPwd ? 'text' : 'password'" name="new_m_code" autocomplete="new-password" [(ngModel)]="directPassword" placeholder="Default: Reproduce123!">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="showMemberPwd = !showMemberPwd">{{ showMemberPwd ? 'Hide' : 'Show' }}</button>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="margin-top:14px; width:100%;" [disabled]="!directEmail.trim() || !directName.trim()">
+            Create User
+          </button>
+        </form>
 
         <div class="card" style="margin-top:16px;" *ngIf="projects().length > 0 && members().length > 0">
           <h3 class="section-heading">Project Assignments</h3>
@@ -183,11 +210,12 @@ export class ProjectsComponent implements OnInit {
     </div>
   `,
   styles: [`
-    .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: start; }
+    .grid-2 { display: grid; grid-template-columns: 1.7fr 1.1fr; gap: 16px; align-items: start; }
+    .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .sub-txt { font-size: 12.5px; color: var(--text-secondary); margin: 4px 0 8px; }
     .lbl { display: block; font-size: 11.5px; color: var(--text-secondary); margin: 8px 0 4px; }
     .masked-pwd { -webkit-text-security: disc; }
-    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 960px) { .grid-2, .form-row-2 { grid-template-columns: 1fr; } }
   `]
 })
 export class TeamsComponent implements OnInit {
@@ -203,7 +231,10 @@ export class TeamsComponent implements OnInit {
   directName = '';
   directEmail = '';
   directPassword = '';
-  inviteRole = 5;
+  directJobTitle = '';
+  directProjectId = '';
+  showMemberPwd = false;
+  inviteRole = 4;
   lockAutofill = true;
   lockAutofillPwd = true;
 
@@ -259,18 +290,21 @@ export class TeamsComponent implements OnInit {
     const orgId = this.auth.activeOrgId();
     if (!orgId || !this.directEmail) return;
     this.http.post(`${environment.apiUrl}/organizations/${orgId}/members/direct`, {
-      email: this.directEmail,
-      fullName: this.directName,
+      email: this.directEmail.trim(),
+      fullName: this.directName.trim(),
+      jobTitle: this.directJobTitle.trim() || undefined,
       role: this.inviteRole,
-      password: this.directPassword || undefined
+      password: this.directPassword || undefined,
+      projectId: this.directProjectId || undefined
     }).subscribe({
       next: () => {
-        this.notifs.pushToast('Member Added', `${this.directEmail} added to organization`, 'success');
-        this.directName = this.directEmail = this.directPassword = '';
+        this.notifs.pushToast('User Created', `${this.directEmail} added to organization`, 'success');
+        this.directName = this.directEmail = this.directPassword = this.directJobTitle = '';
         this.loadMembers();
+        if (this.directProjectId) this.loadProjectMembers();
       },
       error: err => {
-        this.notifs.pushToast('Failed to Add Member', err?.error?.message || 'Permission or validation error', 'error');
+        this.notifs.pushToast('Failed to Create User', err?.error?.message || 'Permission or validation error', 'error');
       }
     });
   }
