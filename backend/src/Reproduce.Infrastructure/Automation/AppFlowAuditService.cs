@@ -78,12 +78,19 @@ public class AppFlowAuditService : IAppFlowAuditService
 
         int reqCounter = 0;
         int errCounter = 0;
+        var last404WasFavicon = false;
         page.Request += (_, _) => reqCounter++;
         page.Response += (_, resp) =>
         {
             var url = resp?.Url ?? string.Empty;
-            if (resp is not null && resp.Status >= 400 && !url.Contains("favicon.ico", StringComparison.OrdinalIgnoreCase))
+            if (resp is not null && resp.Status >= 400)
             {
+                if (url.Contains("favicon.ico", StringComparison.OrdinalIgnoreCase))
+                {
+                    last404WasFavicon = true;
+                    return;
+                }
+                last404WasFavicon = false;
                 errCounter++;
                 apiErrors.Add($"{resp.Status} {resp.Request?.Method ?? "GET"} {url}");
             }
@@ -91,7 +98,13 @@ public class AppFlowAuditService : IAppFlowAuditService
         page.PageError += (_, msg) => consoleErrors.Add($"PageError: {msg}");
         page.Console += (_, msg) =>
         {
-            if (msg.Type == "error") consoleErrors.Add($"ConsoleError: {msg.Text}");
+            if (msg.Type == "error")
+            {
+                var txt = msg.Text ?? string.Empty;
+                if (last404WasFavicon && txt.Contains("404", StringComparison.OrdinalIgnoreCase) && errCounter == 0)
+                    return;
+                consoleErrors.Add($"ConsoleError: {txt}");
+            }
         };
 
         var loggedIn = await PerformPreLoginAsync(page, req.PreLogin, req.TargetUrl);
@@ -126,12 +139,16 @@ public class AppFlowAuditService : IAppFlowAuditService
                     if (/logout|sign.?out|delete|remove|destroy|reset/i.test(txt)) continue;
                     const idSel = el.id ? '#' + CSS.escape(el.id) : null;
                     const disabled = el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+                    const isActive = el.getAttribute('aria-current') === 'page'
+                        || el.getAttribute('aria-selected') === 'true'
+                        || el.getAttribute('data-state') === 'active';
                     out.push({
                         index: i,
                         type: el.getAttribute('role') || el.tagName.toLowerCase(),
                         text: (txt || 'Button #' + (i + 1)).slice(0, 60),
                         selector: idSel || `${el.tagName.toLowerCase()}:nth-of-type(${i + 1})`,
-                        disabled
+                        disabled,
+                        isActive
                     });
                 }
                 return JSON.stringify(out);
@@ -159,24 +176,26 @@ public class AppFlowAuditService : IAppFlowAuditService
                 try
                 {
                     var locator = page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
-                    await locator.ClickAsync(new LocatorClickOptions { Timeout = 3500 });
+                    await locator.ClickAsync(new LocatorClickOptions { Timeout = 6000 });
                     await page.WaitForTimeoutAsync(450);
                     sw.Stop();
 
                     var afterUrl = page.Url;
-                    var afterSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], .modal')?.innerHTML.length || 0)");
+                    var afterSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], [role=\"menu\"], .modal')?.innerHTML.length || 0)");
                     var urlChanged = !string.Equals(beforeUrl, afterUrl, StringComparison.OrdinalIgnoreCase);
                     var domChanged = beforeSig != afterSig;
                     var netCount = reqCounter - beforeReq;
                     var httpErrs = errCounter - beforeErr;
 
                     var worked = urlChanged || domChanged || netCount > 0;
-                    var status = httpErrs > 0 ? "Failed" : worked ? "Passed" : "Warning";
+                    var status = httpErrs > 0 ? "Failed" : (worked || c.IsActive) ? "Passed" : "Warning";
                     var outcome = httpErrs > 0
                         ? $"Triggered {httpErrs} HTTP error(s)"
                         : worked
                             ? $"Responded (url={urlChanged}, dom={domChanged}, net={netCount})"
-                            : "No visible UI, URL, or network response";
+                            : c.IsActive
+                                ? "Already active tab/navigation item"
+                                : "No visible UI, URL, or network response";
 
                     clickChecks.Add(new AppFlowClickCheckDto(
                         beforeUrl, c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
@@ -190,7 +209,7 @@ public class AppFlowAuditService : IAppFlowAuditService
                             outcome,
                             new[] { $"Open {beforeUrl}", $"Click '{c.Text}'", "Observe HTTP >= 400 response in network tab." }));
                     }
-                    else if (!worked)
+                    else if (!worked && !c.IsActive)
                     {
                         issues.Add(new AppFlowIssueDto(
                             "Dead / Unresponsive Control", "Medium", beforeUrl, c.Text,
@@ -198,6 +217,21 @@ public class AppFlowAuditService : IAppFlowAuditService
                             "Click produced no observable DOM, URL, or network change",
                             new[] { $"Open {beforeUrl}", $"Click '{c.Text}'", "Observe no reaction." }));
                     }
+
+                    // Dismiss any opened modal/popover/Radix menu so subsequent clicks are not pointer-blocked
+                    try
+                    {
+                        var hasOverlay = await page.EvaluateAsync<bool>(@"() =>
+                            getComputedStyle(document.body).pointerEvents === 'none'
+                            || getComputedStyle(document.documentElement).pointerEvents === 'none'
+                            || !!document.querySelector('[role=""dialog""], [role=""menu""], [data-radix-popper-content-wrapper]')");
+                        if (hasOverlay)
+                        {
+                            await page.Keyboard.PressAsync("Escape");
+                            await page.WaitForTimeoutAsync(200);
+                        }
+                    }
+                    catch { /* best effort */ }
 
                     if (urlChanged)
                     {
@@ -438,6 +472,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         public string Text { get; set; } = string.Empty;
         public string Selector { get; set; } = string.Empty;
         public bool Disabled { get; set; }
+        public bool IsActive { get; set; }
     }
 
     private sealed class ViewportDims
