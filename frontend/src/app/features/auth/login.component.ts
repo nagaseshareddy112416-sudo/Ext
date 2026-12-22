@@ -16,28 +16,6 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
         <div class="grid-floor"></div>
         <div class="orb orb-1"></div>
         <div class="orb orb-2"></div>
-        <div class="cube-wrap">
-          <div class="cube">
-            <div class="face front"></div>
-            <div class="face back"></div>
-            <div class="face right"></div>
-            <div class="face left"></div>
-            <div class="face top"></div>
-            <div class="face bottom"></div>
-          </div>
-        </div>
-        <div class="prism-wrap">
-          <div class="prism">
-            <div class="p-face pf1"></div>
-            <div class="p-face pf2"></div>
-            <div class="p-face pf3"></div>
-            <div class="p-face pf4"></div>
-          </div>
-        </div>
-        <div class="orbit-wrap">
-          <div class="orbit o1"></div>
-          <div class="orbit o2"></div>
-        </div>
       </div>
 
       <div class="auth-topbar">
@@ -118,23 +96,6 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
     .orb { position: absolute; border-radius: 50%; filter: blur(95px); opacity: 0.24; animation: floatOrb 12s ease-in-out infinite alternate; }
     .orb-1 { width: 380px; height: 380px; left: -90px; top: -70px; background: #6C5CE7; }
     .orb-2 { width: 340px; height: 340px; right: -70px; bottom: -90px; background: #54D6CE; animation-delay: -6s; }
-    .cube-wrap { position: absolute; left: 45%; top: 13%; width: 68px; height: 68px; perspective: 700px; opacity: 0.42; }
-    .cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; animation: spinCube 22s linear infinite; }
-    .face { position: absolute; width: 68px; height: 68px; border: 1.5px solid var(--accent-primary); background: rgba(130, 117, 255, 0.08); }
-    .front { transform: translateZ(34px); } .back { transform: rotateY(180deg) translateZ(34px); }
-    .right { transform: rotateY(90deg) translateZ(34px); } .left { transform: rotateY(-90deg) translateZ(34px); }
-    .top { transform: rotateX(90deg) translateZ(34px); } .bottom { transform: rotateX(-90deg) translateZ(34px); }
-
-    .prism-wrap { position: absolute; right: 42%; bottom: 10%; width: 52px; height: 52px; perspective: 600px; opacity: 0.4; }
-    .prism { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; animation: spinCube 16s linear infinite reverse; }
-    .p-face { position: absolute; width: 52px; height: 52px; border: 1.5px solid var(--accent-secondary); background: rgba(84, 214, 206, 0.08); border-radius: 6px; }
-    .pf1 { transform: rotateY(0deg) translateZ(26px); } .pf2 { transform: rotateY(90deg) translateZ(26px); }
-    .pf3 { transform: rotateX(90deg) translateZ(26px); } .pf4 { transform: rotateX(-90deg) translateZ(26px); }
-
-    .orbit-wrap { position: absolute; left: 6%; bottom: 8%; width: 130px; height: 130px; perspective: 700px; opacity: 0.38; }
-    .orbit { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--accent-secondary); transform-style: preserve-3d; }
-    .orbit.o1 { animation: spinRing1 14s linear infinite; }
-    .orbit.o2 { inset: 18px; border-color: var(--accent-primary); border-style: dashed; animation: spinRing2 10s linear infinite reverse; }
 
     .auth-topbar, .auth-grid { position: relative; z-index: 2; max-width: 1120px; width: 100%; margin: 0 auto; }
     .auth-topbar { display: flex; align-items: center; justify-content: space-between; }
