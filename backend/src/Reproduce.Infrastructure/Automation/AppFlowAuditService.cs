@@ -94,12 +94,15 @@ public class AppFlowAuditService : IAppFlowAuditService
             if (msg.Type == "error") consoleErrors.Add($"ConsoleError: {msg.Text}");
         };
 
-        await PerformPreLoginAsync(page, req.PreLogin, req.TargetUrl);
+        var loggedIn = await PerformPreLoginAsync(page, req.PreLogin, req.TargetUrl);
 
         try
         {
-            await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
-            await page.WaitForTimeoutAsync(900);
+            if (!loggedIn)
+            {
+                await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
+            }
+            await page.WaitForTimeoutAsync(1000);
         }
         catch (Exception ex)
         {
@@ -379,33 +382,47 @@ public class AppFlowAuditService : IAppFlowAuditService
         }
     }
 
-    private static async Task PerformPreLoginAsync(IPage page, PreLoginCredentials? preLogin, string targetUrl)
+    private static async Task<bool> PerformPreLoginAsync(IPage page, PreLoginCredentials? preLogin, string targetUrl)
     {
         if (preLogin is null || string.IsNullOrWhiteSpace(preLogin.Username) || string.IsNullOrWhiteSpace(preLogin.Password))
-            return;
+            return false;
         try
         {
             var loginUrl = string.IsNullOrWhiteSpace(preLogin.LoginUrl) ? targetUrl : preLogin.LoginUrl.Trim();
             await page.GotoAsync(loginUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
-            await page.WaitForTimeoutAsync(800);
+            await page.WaitForTimeoutAsync(1000);
 
-            var pwdInput = page.Locator("input[type='password']").First;
-            if (await pwdInput.CountAsync() == 0) return;
+            var pwdInput = page.Locator("input[type='password']:visible").First;
+            if (await pwdInput.CountAsync() == 0) return false;
 
-            var userInput = page.Locator("input[type='email'], input[name*='user' i], input[name*='email' i], input[type='text']").First;
+            var userInput = page.Locator("input[type='email']:visible, input[name*='user' i]:visible, input[name*='email' i]:visible, input[type='text']:visible").First;
             if (await userInput.CountAsync() > 0)
                 await userInput.FillAsync(preLogin.Username.Trim());
 
             await pwdInput.FillAsync(preLogin.Password);
-            var submitBtn = page.Locator("button[type='submit'], input[type='submit'], button:has-text('Sign in'), button:has-text('Log in'), button:has-text('Login')").First;
+
+            var submitBtn = page.Locator("button[type='submit']:visible, input[type='submit']:visible").First;
+            if (await submitBtn.CountAsync() == 0)
+                submitBtn = page.Locator("button:not([role='tab']):has-text('Sign in'):visible, button:not([role='tab']):has-text('Log in'):visible, button:not([role='tab']):has-text('Login'):visible").First;
+
             if (await submitBtn.CountAsync() > 0)
                 await submitBtn.ClickAsync();
             else
                 await pwdInput.PressAsync("Enter");
 
-            await page.WaitForTimeoutAsync(1800);
+            try
+            {
+                await pwdInput.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 12000 });
+                await page.WaitForTimeoutAsync(1000);
+                return true;
+            }
+            catch
+            {
+                await page.WaitForTimeoutAsync(1500);
+                return await page.Locator("input[type='password']:visible").CountAsync() == 0;
+            }
         }
-        catch { /* best effort */ }
+        catch { return false; }
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
