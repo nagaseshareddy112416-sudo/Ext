@@ -7,12 +7,12 @@ import { environment } from '../../../environments/environment';
 import { ApiResponse, AuthService } from '../../core/services/auth.service';
 import { WorkspaceContextService } from '../../core/services/workspace-context.service';
 import { NotificationService } from '../../core/services/notification.service';
-import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../../shared/ui';
+import { DataTableComponent, LoadingSkeletonComponent, PageHeaderComponent, StatCardComponent } from '../../shared/ui';
 
 @Component({
   selector: 'app-super-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, StatCardComponent, DataTableComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, StatCardComponent, DataTableComponent, LoadingSkeletonComponent],
   template: `
     <app-page-header
       eyebrow="Platform Control · Super Admin"
@@ -75,6 +75,8 @@ import { DataTableComponent, PageHeaderComponent, StatCardComponent } from '../.
         </button>
       </form>
     </div>
+
+    <app-loading-skeleton *ngIf="loading() && !dashboard()" variant="cards" [rows]="8"></app-loading-skeleton>
 
     <div class="kpi-grid" *ngIf="dashboard() as d">
       <app-stat-card label="Total Organizations" [value]="d.totalOrganizations" tone="accent"></app-stat-card>
@@ -277,6 +279,7 @@ export class SuperAdminComponent implements OnInit {
   private router = inject(Router);
 
   tab: 'orgs' | 'requests' | 'projects' | 'users' | 'audit' = 'orgs';
+  loading = signal(false);
   showCreateOrg = signal(false);
   newOrg = {
     name: '',
@@ -312,8 +315,10 @@ export class SuperAdminComponent implements OnInit {
   }
 
   loadAll() {
+    this.loading.set(true);
     this.http.get<ApiResponse<any>>(`${environment.apiUrl}/super-admin/dashboard`).subscribe({
-      next: res => this.dashboard.set(res.data)
+      next: res => { this.dashboard.set(res.data); this.loading.set(false); },
+      error: () => this.loading.set(false)
     });
     this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/super-admin/organizations`).subscribe({
       next: res => this.orgs.set(res.data || [])

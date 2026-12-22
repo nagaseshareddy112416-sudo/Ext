@@ -154,7 +154,7 @@ export class BugsListComponent implements OnInit {
   }
 
   bugs = signal<any[]>([]);
-  projects = signal<any[]>([]);
+  projects = this.ctx.projects;
   showCreate = signal(false);
   loading = signal(false);
 
@@ -171,10 +171,8 @@ export class BugsListComponent implements OnInit {
       this.assignedToMe = q['assignedToMe'] === 'true';
       this.load();
     });
-    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects`).subscribe(res => {
-      this.projects.set(res.data || []);
-      if (res.data?.length > 0) this.newBug.projectId = res.data[0].id;
-    });
+    if (this.ctx.selectedProjectId()) this.newBug.projectId = this.ctx.selectedProjectId();
+    else if (this.projects().length > 0) this.newBug.projectId = this.projects()[0].id;
   }
 
   load() {

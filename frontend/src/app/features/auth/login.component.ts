@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
+import { finalize } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeSwitcherComponent } from '../../shared/ui';
 
@@ -68,8 +69,9 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
               <div class="err-box" *ngIf="error()">{{ error() }}</div>
 
               <button class="btn-3d full" type="submit" [disabled]="form.invalid || loading()">
+                <span *ngIf="loading()" class="btn-spinner"></span>
                 <span>{{ loading() ? 'Signing in...' : 'Sign in to workspace' }}</span>
-                <svg viewBox="0 0 24 24" class="arr-ic"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                <svg *ngIf="!loading()" viewBox="0 0 24 24" class="arr-ic"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
               </button>
             </form>
 
@@ -156,6 +158,8 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
     .btn-3d:active:not(:disabled) { transform: translateY(1px); }
     .btn-3d:disabled { opacity: 0.5; cursor: not-allowed; }
     .arr-ic { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .btn-spinner { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: spinBtn 0.65s linear infinite; }
+    @keyframes spinBtn { to { transform: rotate(360deg); } }
     .full { width: 100%; margin-top: 20px; padding: 11px 16px; }
     .err-box { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--status-error-soft); color: var(--status-error); font-size: 12px; border: 1px solid rgba(239, 112, 124, 0.3); }
     .foot { text-align: center; margin: 16px 0 0; font-size: 12.5px; color: var(--text-secondary); }
@@ -210,12 +214,11 @@ export class LoginComponent {
     this.loading.set(true);
     this.error.set(null);
     const { email, password } = this.form.getRawValue();
-    this.auth.login(email, password).subscribe({
+    this.auth.login(email, password).pipe(
+      finalize(() => this.loading.set(false))
+    ).subscribe({
       next: res => this.router.navigate([res.data.user.isSuperAdmin ? '/super-admin' : '/dashboard']),
-      error: err => {
-        this.error.set(err?.error?.message || 'Sign in failed. Check your credentials.');
-        this.loading.set(false);
-      }
+      error: err => this.error.set(err?.error?.message || 'Sign in failed. Check your credentials.')
     });
   }
 }

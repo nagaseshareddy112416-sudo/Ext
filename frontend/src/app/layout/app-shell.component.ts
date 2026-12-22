@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
 import { NotificationService } from '../core/services/notification.service';
 import { AppSidebarComponent } from './app-sidebar.component';
@@ -23,6 +24,7 @@ import { ToastNotificationComponent } from '../shared/ui';
       </app-sidebar>
 
       <div class="shell-main">
+        <div class="nav-progress" *ngIf="navigating()"></div>
         <app-header (openMobileMenu)="mobileOpen.set(true)"></app-header>
         <main class="content">
           <div class="card gate-card" *ngIf="!auth.isOrgActive(); else activeWorkspace">
@@ -55,7 +57,13 @@ import { ToastNotificationComponent } from '../shared/ui';
   `,
   styles: [`
     .shell-layout { display: flex; min-height: 100vh; width: 100%; }
-    .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+    .nav-progress {
+      position: fixed; top: 0; left: 0; right: 0; height: 2.5px; z-index: 90;
+      background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary), var(--accent-primary));
+      background-size: 200% 100%; animation: navSlide 1s linear infinite;
+    }
+    @keyframes navSlide { from { background-position: 200% 0; } to { background-position: 0 0; } }
     .content { padding: 22px 24px 56px; max-width: 1480px; width: 100%; margin: 0 auto; flex: 1; }
     .mobile-backdrop { display: none; }
     .gate-card { max-width: 560px; margin: 40px auto; padding: 28px; }
@@ -72,16 +80,24 @@ import { ToastNotificationComponent } from '../shared/ui';
 export class AppShellComponent implements OnInit, OnDestroy {
   auth = inject(AuthService);
   private notifs = inject(NotificationService);
+  private router = inject(Router);
+  private navSub?: Subscription;
 
   collapsed = signal(localStorage.getItem('reproduce_sidebar_collapsed') === 'true');
   mobileOpen = signal(false);
+  navigating = signal(false);
 
   ngOnInit() {
     this.notifs.load();
     this.notifs.connect();
+    this.navSub = this.router.events.subscribe(ev => {
+      if (ev instanceof NavigationStart) this.navigating.set(true);
+      else if (ev instanceof NavigationEnd || ev instanceof NavigationCancel || ev instanceof NavigationError) this.navigating.set(false);
+    });
   }
 
   ngOnDestroy() {
+    this.navSub?.unsubscribe();
     this.notifs.disconnect();
   }
 

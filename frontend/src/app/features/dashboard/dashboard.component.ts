@@ -86,9 +86,12 @@ Chart.register(...registerables);
     </app-filter-bar>
 
     <app-error-state *ngIf="error()" title="Could not load dashboard metrics" [message]="error()!" (retry)="loadDashboard()"></app-error-state>
-    <app-loading-skeleton *ngIf="loading() && !data()" [rows]="4" [height]="54"></app-loading-skeleton>
+    <ng-container *ngIf="loading()">
+      <app-loading-skeleton variant="cards" [rows]="6"></app-loading-skeleton>
+      <app-loading-skeleton variant="charts" [rows]="2"></app-loading-skeleton>
+    </ng-container>
 
-    <ng-container *ngIf="roleDash() as rd">
+    <ng-container *ngIf="!loading() && roleDash() as rd">
       <div class="kpi-grid" *ngIf="rd.roleKey === 'org_admin'">
         <app-stat-card label="Total Projects" [value]="rd.totalProjects" tone="accent"></app-stat-card>
         <app-stat-card label="Active Projects" [value]="rd.activeProjects" tone="teal"></app-stat-card>
@@ -122,7 +125,7 @@ Chart.register(...registerables);
       </div>
     </ng-container>
 
-    <ng-container *ngIf="data() as d">
+    <ng-container *ngIf="!loading() && data() as d">
       <div class="kpi-grid" *ngIf="!roleDash()">
         <app-stat-card label="Total Bugs" [value]="d.kpis.totalBugs ?? (d.kpis.openBugs + d.kpis.fixedBugs)" hint="In selected window" tone="neutral"></app-stat-card>
         <app-stat-card label="Open Bugs" [value]="d.kpis.openBugs" hint="Active triage queue" tone="warning"></app-stat-card>
@@ -252,7 +255,7 @@ export class DashboardComponent implements OnInit {
 
   data = signal<any>(null);
   roleDash = signal<any>(null);
-  projects = signal<any[]>([]);
+  projects = this.ctx.projects;
   recentSessions = signal<any[]>([]);
   recentRuns = signal<any[]>([]);
   activityItems = signal<TimelineEntry[]>([]);
@@ -269,21 +272,14 @@ export class DashboardComponent implements OnInit {
   constructor() {
     effect(() => {
       const pid = this.ctx.selectedProjectId();
-      if (pid !== this.selectedProjectId) {
-        this.selectedProjectId = pid;
-        this.loadProjectFeeds();
-        this.loadDashboard();
-      }
+      this.selectedProjectId = pid;
+      this.loadProjectFeeds();
+      this.loadDashboard();
     });
   }
 
   ngOnInit() {
     this.selectedProjectId = this.ctx.selectedProjectId();
-    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects`).subscribe({
-      next: res => this.projects.set(res.data || [])
-    });
-    this.loadProjectFeeds();
-    this.loadDashboard();
   }
 
   private loadProjectFeeds() {

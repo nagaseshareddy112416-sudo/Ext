@@ -73,13 +73,43 @@ export class DataTableComponent {}
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="skel-list">
+    <div *ngIf="variant === 'cards'" class="skel-cards">
+      <div *ngFor="let r of rowArray" class="skel-card">
+        <div class="skeleton" style="height:12px; width:52%;"></div>
+        <div class="skeleton" style="height:28px; width:38%; margin-top:10px;"></div>
+        <div class="skeleton" style="height:10px; width:65%; margin-top:8px;"></div>
+      </div>
+    </div>
+    <div *ngIf="variant === 'charts'" class="skel-charts">
+      <div *ngFor="let r of rowArray" class="skel-chart">
+        <div class="skeleton" style="height:14px; width:40%; margin-bottom:14px;"></div>
+        <div class="skeleton" style="height:190px; width:100%;"></div>
+      </div>
+    </div>
+    <div *ngIf="variant === 'table'" class="skel-table">
+      <div class="skeleton" style="height:36px; width:100%; margin-bottom:6px;"></div>
+      <div *ngFor="let r of rowArray" class="skeleton" [style.height.px]="height"></div>
+    </div>
+    <div *ngIf="variant === 'profile'" class="skel-card" style="max-width:560px;">
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
+        <div class="skeleton" style="width:44px; height:44px; border-radius:50%;"></div>
+        <div style="flex:1;"><div class="skeleton" style="height:14px; width:45%;"></div><div class="skeleton" style="height:10px; width:30%; margin-top:6px;"></div></div>
+      </div>
+      <div *ngFor="let r of rowArray" class="skeleton" [style.height.px]="height" style="margin-top:8px;"></div>
+    </div>
+    <div *ngIf="variant === 'list'" class="skel-list">
       <div *ngFor="let r of rowArray" class="skeleton" [style.height.px]="height"></div>
     </div>
   `,
-  styles: [`.skel-list { display: flex; flex-direction: column; gap: 8px; }`]
+  styles: [`
+    .skel-list, .skel-table { display: flex; flex-direction: column; gap: 8px; }
+    .skel-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .skel-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .skel-card, .skel-chart { background: var(--surface-primary); border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 16px; }
+  `]
 })
 export class LoadingSkeletonComponent {
+  @Input() variant: 'list' | 'cards' | 'charts' | 'table' | 'profile' = 'list';
   @Input() rows = 4;
   @Input() height = 36;
   get rowArray() { return Array.from({ length: this.rows }); }

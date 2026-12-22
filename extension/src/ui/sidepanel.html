@@ -71,13 +71,17 @@
     .auth-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); animation: pulseDot 1.4s infinite; }
     .btn-3d-ext { background: linear-gradient(135deg, #6C5CE7, #8275FF); box-shadow: 0 6px 16px rgba(108,92,231,0.38); }
     .btn-3d-ext:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 9px 20px rgba(108,92,231,0.5); }
+    @keyframes extSpin { to { transform: rotate(360deg); } }
+    .ext-spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: extSpin .65s linear infinite; vertical-align: -2px; margin-right: 6px; }
+    @keyframes skelShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .skel { border-radius: 7px; height: 30px; margin-top: 8px; background: linear-gradient(90deg, var(--el) 25%, var(--el2) 50%, var(--el) 75%); background-size: 200% 100%; animation: skelShimmer 1.3s infinite; }
   </style>
 </head>
 <body>
   <div class="head">
     <div class="brand"><div class="dot-logo">K</div> KINETIXQA <span id="roleBadge" class="step-chip" style="display:none; color:var(--teal); padding:2px 6px;"></span></div>
     <div style="display:flex; align-items:center; gap:6px;">
-      <span id="recBadge" class="rec-pill" style="display:none;"><span class="rec-dot"></span> <span id="timer">00:00</span></span>
+      <span id="recBadge" class="rec-pill" style="display:none;"><span class="rec-dot"></span> <span>Recording</span> <span id="timer">00:00</span></span>
       <select id="themeSel" class="theme-sel" title="Theme">
         <option value="dark">Dark</option>
         <option value="light">Light</option>
@@ -116,12 +120,20 @@
     </div>
 
     <div class="card">
-      <label>Project</label>
-      <select id="projectSel"></select>
-      <label>Environment</label>
-      <select id="envSel"></select>
-      <label>Session Title</label>
-      <input id="sessionTitle" placeholder="e.g. Employee creation apostrophe error">
+      <div id="projectsSkeleton" style="display:none;">
+        <div class="skel" style="height:14px; width:40%;"></div>
+        <div class="skel"></div>
+        <div class="skel"></div>
+        <div class="skel"></div>
+      </div>
+      <div id="projectsFields">
+        <label>Project</label>
+        <select id="projectSel"></select>
+        <label>Environment</label>
+        <select id="envSel"></select>
+        <label>Session Title</label>
+        <input id="sessionTitle" placeholder="e.g. Employee creation apostrophe error">
+      </div>
     </div>
 
     <div class="card">
@@ -145,13 +157,14 @@
         <div class="row">
           <button id="pauseBtn" class="btn btn-sec btn-sm">Pause</button>
           <button id="shotBtn" class="btn btn-sec btn-sm">Screenshot</button>
-          <button id="stopBtn" class="btn btn-danger btn-sm">Stop &amp; Save</button>
+          <button id="stopBtn" class="btn btn-danger btn-sm">Stop Recording</button>
         </div>
         <div class="row">
           <input id="manualNote" placeholder="Add manual step note...">
           <button id="addStepBtn" class="btn btn-sec btn-sm" style="width:auto; white-space:nowrap;">+ Step</button>
         </div>
       </div>
+      <div id="recStatusMsg" class="msg" style="display:none;"></div>
 
       <div id="timelineWrap" style="display:none; margin-top:10px;">
         <div id="timelineTitle" class="sec-title">Recorded Steps</div>

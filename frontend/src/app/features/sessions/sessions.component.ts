@@ -26,7 +26,7 @@ import {
     </app-page-header>
 
     <div class="card">
-      <app-loading-skeleton *ngIf="loading()" [rows]="5" [height]="40"></app-loading-skeleton>
+      <app-loading-skeleton *ngIf="loading()" variant="table" [rows]="5" [height]="40"></app-loading-skeleton>
 
       <app-data-table *ngIf="!loading() && sessions().length > 0">
         <thead>
@@ -71,9 +71,7 @@ export class SessionsListComponent implements OnInit {
     });
   }
 
-  ngOnInit() {
-    this.load();
-  }
+  ngOnInit() {}
 
   load() {
     this.loading.set(true);

@@ -126,17 +126,27 @@ async function loadDevAssignedBugs() {
 }
 
 async function loadProjects() {
-  const projects = await api('/projects');
-  const sel = $<HTMLSelectElement>('projectSel');
-  sel.innerHTML = '';
-  for (const p of projects) {
-    const opt = document.createElement('option');
-    opt.value = p.id;
-    opt.textContent = `${p.name} (${p.key})`;
-    sel.appendChild(opt);
+  $('projectsSkeleton').style.display = 'block';
+  $('projectsFields').style.display = 'none';
+  try {
+    const projects = await api('/projects');
+    const sel = $<HTMLSelectElement>('projectSel');
+    sel.innerHTML = '';
+    for (const p of projects) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = `${p.name} (${p.key})`;
+      sel.appendChild(opt);
+    }
+    if (projects.length > 0) {
+      await Promise.all([loadEnvs(projects[0].id), loadMembers()]);
+    } else {
+      await loadMembers();
+    }
+  } finally {
+    $('projectsSkeleton').style.display = 'none';
+    $('projectsFields').style.display = 'block';
   }
-  if (projects.length > 0) await loadEnvs(projects[0].id);
-  await loadMembers();
 }
 
 async function loadMembers() {
@@ -260,10 +270,14 @@ $('togglePwdBtn').onclick = () => {
 };
 
 $('loginBtn').onclick = async () => {
+  const loginBtn = $<HTMLButtonElement>('loginBtn');
+  if (loginBtn.disabled) return;
   apiUrl = $<HTMLInputElement>('apiUrl').value.trim().replace(/\/$/, '');
   const email = $<HTMLInputElement>('email').value.trim();
   const password = $<HTMLInputElement>('password').value;
   $('authMsg').style.display = 'none';
+  loginBtn.disabled = true;
+  loginBtn.innerHTML = '<span class="ext-spinner"></span>Signing in...';
   try {
     const data = await api('/auth/login', 'POST', { email, password, deviceInfo: 'Reproduce MV3 Extension' });
     accessToken = data.accessToken;
@@ -274,8 +288,11 @@ $('loginBtn').onclick = async () => {
     showRecorder();
     await loadProjects();
   } catch (err: any) {
-    $('authMsg').textContent = err.message;
+    $('authMsg').textContent = err?.message || 'Sign in failed.';
     $('authMsg').style.display = 'block';
+  } finally {
+    loginBtn.disabled = false;
+    loginBtn.textContent = 'Sign In →';
   }
 };
 
@@ -319,33 +336,51 @@ $('forceReportBtn').onclick = () => {
   $('reportFields').style.display = 'block';
 };
 
+let startingRecording = false;
 $('startBtn').onclick = async () => {
+  const startBtn = $<HTMLButtonElement>('startBtn');
+  if (startingRecording || startBtn.disabled || latestState?.state === 'recording') return;
   forceReport = false;
   submittedSessionId = null;
   const genBtn = $<HTMLButtonElement>('genBugBtn');
   genBtn.disabled = false;
   genBtn.textContent = 'Generate & Submit Bug';
   $('statusMsg').style.display = 'none';
+  const recMsg = $('recStatusMsg');
+  recMsg.style.display = 'none';
+
   const projectId = $<HTMLSelectElement>('projectSel').value;
   const environmentId = $<HTMLSelectElement>('envSel').value || null;
   if (!projectId) {
-    const msg = $('fillMsg');
-    msg.className = 'msg err';
-    msg.textContent = 'No project loaded. Click "Sign out" (top right) and sign in again.';
-    msg.style.display = 'block';
+    recMsg.className = 'msg err';
+    recMsg.textContent = 'No project loaded. Please sign out and sign in again.';
+    recMsg.style.display = 'block';
     return;
   }
-  const title = $<HTMLInputElement>('sessionTitle').value.trim();
-  const res = await chrome.runtime.sendMessage({ type: 'REPRO_START', projectId, environmentId, title });
-  if (!res?.ok) {
-    const msg = $('fillMsg');
-    msg.className = 'msg err';
-    msg.textContent = res?.error || 'Could not start recording. Please sign in again.';
-    msg.style.display = 'block';
-    return;
+
+  startingRecording = true;
+  startBtn.disabled = true;
+  startBtn.innerHTML = '<span class="ext-spinner"></span>Starting...';
+  try {
+    const title = $<HTMLInputElement>('sessionTitle').value.trim();
+    const res = await chrome.runtime.sendMessage({ type: 'REPRO_START', projectId, environmentId, title });
+    if (!res?.ok) {
+      recMsg.className = 'msg err';
+      recMsg.textContent = res?.error || 'Could not start recording. Please try again.';
+      recMsg.style.display = 'block';
+      return;
+    }
+    $('reportCard').style.display = 'none';
+    syncUI(await chrome.runtime.sendMessage({ type: 'REPRO_GET_STATE' }));
+  } catch (err: any) {
+    recMsg.className = 'msg err';
+    recMsg.textContent = err?.message || 'Could not start recording.';
+    recMsg.style.display = 'block';
+  } finally {
+    startingRecording = false;
+    startBtn.disabled = false;
+    startBtn.textContent = 'Start Recording';
   }
-  $('reportCard').style.display = 'none';
-  syncUI(await chrome.runtime.sendMessage({ type: 'REPRO_GET_STATE' }));
 };
 
 $('pauseBtn').onclick = async () => {
@@ -367,8 +402,21 @@ $('addStepBtn').onclick = async () => {
 };
 
 $('stopBtn').onclick = async () => {
-  await chrome.runtime.sendMessage({ type: 'REPRO_STOP' });
-  syncUI(await chrome.runtime.sendMessage({ type: 'REPRO_GET_STATE' }));
+  const stopBtn = $<HTMLButtonElement>('stopBtn');
+  if (stopBtn.disabled) return;
+  stopBtn.disabled = true;
+  stopBtn.innerHTML = '<span class="ext-spinner"></span>Stopping...';
+  try {
+    await chrome.runtime.sendMessage({ type: 'REPRO_STOP' });
+    syncUI(await chrome.runtime.sendMessage({ type: 'REPRO_GET_STATE' }));
+    const recMsg = $('recStatusMsg');
+    recMsg.className = 'msg';
+    recMsg.textContent = 'Recording stopped and saved.';
+    recMsg.style.display = 'block';
+  } finally {
+    stopBtn.disabled = false;
+    stopBtn.textContent = 'Stop Recording';
+  }
 };
 
 $('genBugBtn').onclick = async () => {

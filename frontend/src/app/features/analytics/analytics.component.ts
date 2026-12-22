@@ -24,9 +24,12 @@ Chart.register(...registerables);
       <a class="btn btn-primary btn-sm" [href]="csvUrl" target="_blank">Export CSV</a>
     </app-page-header>
 
-    <app-loading-skeleton *ngIf="!data()" [rows]="3" [height]="52"></app-loading-skeleton>
+    <ng-container *ngIf="loading()">
+      <app-loading-skeleton variant="cards" [rows]="5"></app-loading-skeleton>
+      <app-loading-skeleton variant="charts" [rows]="4"></app-loading-skeleton>
+    </ng-container>
 
-    <div class="kpi-grid" *ngIf="data() as d">
+    <div class="kpi-grid" *ngIf="!loading() && data() as d">
       <app-stat-card label="Total Bugs" [value]="d.kpis.totalBugs" tone="neutral"></app-stat-card>
       <app-stat-card label="Avg Resolution (hrs)" [value]="d.kpis.avgResolutionHours" tone="info"></app-stat-card>
       <app-stat-card label="Replay Repro Rate" [value]="d.kpis.reproductionSuccessRate + '%'" tone="accent"></app-stat-card>
@@ -66,6 +69,7 @@ export class AnalyticsComponent implements OnInit {
   @ViewChild('envChart') envCanvas!: ElementRef<HTMLCanvasElement>;
 
   data = signal<any>(null);
+  loading = signal(false);
   severityFilter = signal<number | null>(null);
   activeFilterLabel = signal<string | null>(null);
   csvUrl = `${environment.apiUrl}/analytics/export-csv`;
@@ -79,9 +83,7 @@ export class AnalyticsComponent implements OnInit {
     });
   }
 
-  ngOnInit() {
-    this.load();
-  }
+  ngOnInit() {}
 
   clearCrossFilter() {
     this.severityFilter.set(null);
@@ -90,13 +92,18 @@ export class AnalyticsComponent implements OnInit {
   }
 
   load() {
+    this.loading.set(true);
     let params = new HttpParams().set('days', 90);
     if (this.ctx.selectedProjectId()) params = params.set('projectId', this.ctx.selectedProjectId());
     if (this.severityFilter()) params = params.set('severity', this.severityFilter()!);
 
-    this.http.get<ApiResponse<any>>(`${environment.apiUrl}/analytics/dashboard`, { params }).subscribe(res => {
-      this.data.set(res.data);
-      setTimeout(() => this.renderCharts(res.data), 0);
+    this.http.get<ApiResponse<any>>(`${environment.apiUrl}/analytics/dashboard`, { params }).subscribe({
+      next: res => {
+        this.loading.set(false);
+        this.data.set(res.data);
+        setTimeout(() => this.renderCharts(res.data), 0);
+      },
+      error: () => this.loading.set(false)
     });
   }
 
