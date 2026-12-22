@@ -60,6 +60,7 @@
 
     /* Header */
     .head {
+      position: relative; z-index: 100;
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
       padding: 8px 10px; margin-bottom: 10px;
       background: var(--sf); border: 1px solid var(--ln); border-radius: 12px;
@@ -180,9 +181,9 @@
     }
     .profile-name-short { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .profile-menu {
-      position: absolute; top: calc(100% + 8px); right: 0; width: 230px; z-index: 40;
-      background: var(--sf); border: 1px solid var(--ln-strong); border-radius: 12px; padding: 11px;
-      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.45); display: none; backdrop-filter: blur(14px);
+      position: absolute; top: calc(100% + 8px); right: 0; width: 230px; z-index: 200;
+      background: var(--el); border: 1px solid var(--ln-strong); border-radius: 12px; padding: 11px;
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.55); display: none;
     }
     .profile-menu.open { display: block; }
     .profile-meta { font-size: 11px; color: var(--mut); margin-top: 2px; word-break: break-all; }
