@@ -147,6 +147,11 @@ public class AppFlowAuditService : IAppFlowAuditService
                     if (r.width <= 0 || r.height <= 0) continue;
                     const txt = (el.innerText || el.getAttribute('aria-label') || '').trim();
                     if (!txt || /logout|sign.?out|delete|remove|dark|light|theme/i.test(txt)) continue;
+                    const isActive = el.getAttribute('aria-current') === 'page'
+                        || el.getAttribute('aria-selected') === 'true'
+                        || el.getAttribute('data-state') === 'active'
+                        || /bg-sidebar-accent|font-medium/i.test(el.className || '');
+                    if (i === 0 && isActive) continue;
                     out.push({ index: i, text: txt.slice(0, 60) });
                 }
                 return JSON.stringify(out);
@@ -594,6 +599,28 @@ public class AppFlowAuditService : IAppFlowAuditService
                 }
                 catch { /* skip readonly/custom controls */ }
             }
+
+            // Also select custom Radix combobox or button-grid options (e.g. Category pickers) inside the dialog
+            try
+            {
+                var combo = container.Locator("[role='combobox']:visible").First;
+                if (await combo.CountAsync() > 0)
+                {
+                    await combo.ClickAsync(new LocatorClickOptions { Timeout = 1500 });
+                    await page.WaitForTimeoutAsync(150);
+                    var opt = page.Locator("[role='option']:visible").First;
+                    if (await opt.CountAsync() > 0) await opt.ClickAsync(new LocatorClickOptions { Timeout = 1500 });
+                }
+
+                var pickerBtns = container.Locator("button[type='button']:visible:not(:has-text('Cancel')):not(:has-text('Close')):not(:has-text('Save')):not(:has-text('Create')):not(:has-text('Add')):not(:has-text('Submit'))");
+                var pickerCount = await pickerBtns.CountAsync();
+                if (pickerCount >= 3)
+                {
+                    await pickerBtns.First.ClickAsync(new LocatorClickOptions { Timeout = 1500 });
+                    await page.WaitForTimeoutAsync(120);
+                }
+            }
+            catch { /* best effort custom picker selection */ }
 
             var beforeReq = getReqCount();
             var beforeErr = getErrCount();
