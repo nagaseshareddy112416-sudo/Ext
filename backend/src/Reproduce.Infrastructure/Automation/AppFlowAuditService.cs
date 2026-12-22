@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
@@ -110,7 +111,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         // 1. Navigation & Route Transitions Audit
         if (req.TestNavigation)
         {
-            var links = await page.EvaluateAsync<List<NavCandidate>>(@"() => {
+            var linksJson = await page.EvaluateAsync<string>(@"() => {
                 const origin = location.origin;
                 const seen = new Set();
                 const out = [];
@@ -127,8 +128,9 @@ public class AppFlowAuditService : IAppFlowAuditService
                     seen.add(abs);
                     out.push({ text: txt.slice(0, 60), url: abs });
                 }
-                return out.slice(0, 12);
+                return JSON.stringify(out.slice(0, 12));
             }");
+            var links = JsonSerializer.Deserialize<List<NavCandidate>>(linksJson ?? "[]", JsonOpts) ?? new List<NavCandidate>();
 
             foreach (var link in (links ?? new List<NavCandidate>()).Take(Math.Clamp(req.MaxPages, 1, 12)))
             {
@@ -190,7 +192,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         // 2. Click Actions & Interactive Controls Audit
         if (req.TestClicks)
         {
-            var clickables = await page.EvaluateAsync<List<ClickCandidate>>(@"() => {
+            var clickablesJson = await page.EvaluateAsync<string>(@"() => {
                 const out = [];
                 const els = Array.from(document.querySelectorAll('button, [role=""button""], [role=""tab""]'));
                 for (let i = 0; i < els.length; i++) {
@@ -209,8 +211,9 @@ public class AppFlowAuditService : IAppFlowAuditService
                         disabled
                     });
                 }
-                return out;
+                return JSON.stringify(out);
             }");
+            var clickables = JsonSerializer.Deserialize<List<ClickCandidate>>(clickablesJson ?? "[]", JsonOpts) ?? new List<ClickCandidate>();
 
             foreach (var c in (clickables ?? new List<ClickCandidate>()).Take(Math.Clamp(req.MaxClicksPerPage, 1, 25)))
             {
@@ -300,8 +303,8 @@ public class AppFlowAuditService : IAppFlowAuditService
             {
                 await page.SetViewportSizeAsync(vp.W, vp.H);
                 await page.WaitForTimeoutAsync(300);
-                var dims = await page.EvaluateAsync<ViewportDims?>("() => ({ scrollWidth: document.documentElement?.scrollWidth || 0, innerWidth: window.innerWidth || 0 })")
-                    ?? new ViewportDims(vp.W, vp.W);
+                var dimsJson = await page.EvaluateAsync<string>("() => JSON.stringify({ scrollWidth: document.documentElement?.scrollWidth || 0, innerWidth: window.innerWidth || 0 })");
+                var dims = JsonSerializer.Deserialize<ViewportDims>(dimsJson ?? "{}", JsonOpts) ?? new ViewportDims { ScrollWidth = vp.W, InnerWidth = vp.W };
                 var overflow = dims.ScrollWidth > dims.InnerWidth + 2;
                 responsiveChecks.Add(new AppFlowResponsiveCheckDto(page.Url, vp.Name, dims.ScrollWidth, dims.InnerWidth, overflow, overflow ? "Failed" : "Passed"));
                 if (overflow)
@@ -405,7 +408,26 @@ public class AppFlowAuditService : IAppFlowAuditService
         catch { /* best effort */ }
     }
 
-    private sealed record NavCandidate(string Text, string Url);
-    private sealed record ClickCandidate(int Index, string Type, string Text, string Selector, bool Disabled);
-    private sealed record ViewportDims(int ScrollWidth, int InnerWidth);
+    private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
+
+    private sealed class NavCandidate
+    {
+        public string Text { get; set; } = string.Empty;
+        public string Url { get; set; } = string.Empty;
+    }
+
+    private sealed class ClickCandidate
+    {
+        public int Index { get; set; }
+        public string Type { get; set; } = string.Empty;
+        public string Text { get; set; } = string.Empty;
+        public string Selector { get; set; } = string.Empty;
+        public bool Disabled { get; set; }
+    }
+
+    private sealed class ViewportDims
+    {
+        public int ScrollWidth { get; set; }
+        public int InnerWidth { get; set; }
+    }
 }
