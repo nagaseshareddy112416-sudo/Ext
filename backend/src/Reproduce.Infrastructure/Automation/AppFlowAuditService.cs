@@ -58,7 +58,7 @@ public class AppFlowAuditService : IAppFlowAuditService
             browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
             {
                 Headless = true,
-                Args = new[] { "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu" }
+                Args = new[] { "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-software-rasterizer", "--no-zygote" }
             });
         }
         catch (Exception ex)
@@ -69,6 +69,8 @@ public class AppFlowAuditService : IAppFlowAuditService
 
         using var _pw = playwright;
         await using var _br = browser;
+        try
+        {
         var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1440, Height = 900 } });
         var page = await context.NewPageAsync();
         page.SetDefaultTimeout(12000);
@@ -358,6 +360,16 @@ public class AppFlowAuditService : IAppFlowAuditService
             clickChecks,
             navChecks,
             responsiveChecks);
+        }
+        catch (AppException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "AppFlowAudit failed for {TargetUrl}", req.TargetUrl);
+            throw new AppException($"App audit failed ({ex.GetType().Name}): {ex.Message}");
+        }
     }
 
     private static async Task PerformPreLoginAsync(IPage page, PreLoginCredentials? preLogin, string targetUrl)
