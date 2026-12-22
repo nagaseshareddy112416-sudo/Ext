@@ -127,6 +127,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         var visitedPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { page.Url };
         int viewsAudited = 1;
         var testedControlKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var auditDeadline = DateTime.UtcNow.AddSeconds(40);
 
         // 1. Multi-View Click Actions & Forms Audit (audits landing view + every sidebar/nav view inside the SPA)
         if (req.TestClicks)
@@ -134,7 +135,7 @@ public class AppFlowAuditService : IAppFlowAuditService
             await AuditCurrentViewControlsAsync(
                 page, "Landing", Math.Clamp(req.MaxClicksPerPage, 1, 25),
                 excludeSidebarNav: true, testedControlKeys, clickChecks, formChecks, issues,
-                () => reqCounter, () => errCounter, ct);
+                () => reqCounter, () => errCounter, auditDeadline, ct);
 
             var navButtonsJson = await page.EvaluateAsync<string>(@"() => {
                 const out = [];
@@ -153,7 +154,7 @@ public class AppFlowAuditService : IAppFlowAuditService
 
             foreach (var nb in navButtons.Take(Math.Clamp(req.MaxPages, 1, 12)))
             {
-                if (ct.IsCancellationRequested) break;
+                if (ct.IsCancellationRequested || DateTime.UtcNow >= auditDeadline) break;
                 var sw = Stopwatch.StartNew();
                 var beforeUrl = page.Url;
                 var beforeSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
@@ -163,8 +164,8 @@ public class AppFlowAuditService : IAppFlowAuditService
                 try
                 {
                     var navLoc = page.Locator("aside button, nav button, [class*='sidebar' i] button, [role='navigation'] button").Nth(nb.Index);
-                    await navLoc.ClickAsync(new LocatorClickOptions { Timeout = 5000 });
-                    await page.WaitForTimeoutAsync(600);
+                    await navLoc.ClickAsync(new LocatorClickOptions { Timeout = 4000 });
+                    await page.WaitForTimeoutAsync(350);
                     sw.Stop();
 
                     var afterSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
@@ -184,7 +185,7 @@ public class AppFlowAuditService : IAppFlowAuditService
                     await AuditCurrentViewControlsAsync(
                         page, nb.Text, Math.Clamp(req.MaxClicksPerPage, 1, 25),
                         excludeSidebarNav: true, testedControlKeys, clickChecks, formChecks, issues,
-                        () => reqCounter, () => errCounter, ct);
+                        () => reqCounter, () => errCounter, auditDeadline, ct);
                 }
                 catch (Exception ex)
                 {
@@ -369,6 +370,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         List<AppFlowIssueDto> issues,
         Func<int> getReqCount,
         Func<int> getErrCount,
+        DateTime auditDeadline,
         CancellationToken ct)
     {
         var clickablesJson = await page.EvaluateAsync<string>(@"(excludeNav) => {
@@ -402,7 +404,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         int testedInView = 0;
         foreach (var c in clickables)
         {
-            if (ct.IsCancellationRequested || testedInView >= maxClicks) break;
+            if (ct.IsCancellationRequested || testedInView >= maxClicks || DateTime.UtcNow >= auditDeadline) break;
             var key = $"{viewLabel}|{c.Text}|{c.Selector}";
             if (!testedControlKeys.Add(key)) continue;
             testedInView++;
@@ -425,8 +427,8 @@ public class AppFlowAuditService : IAppFlowAuditService
             try
             {
                 var locator = page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
-                await locator.ClickAsync(new LocatorClickOptions { Timeout = 5000 });
-                await page.WaitForTimeoutAsync(300);
+                await locator.ClickAsync(new LocatorClickOptions { Timeout = 4000 });
+                await page.WaitForTimeoutAsync(180);
                 sw.Stop();
 
                 var afterUrl = page.Url;
@@ -534,8 +536,8 @@ public class AppFlowAuditService : IAppFlowAuditService
             // 1. Empty submit reaction check
             var beforeEmptyErrs = getErrCount();
             var beforeEmptySig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('[aria-invalid=\"true\"], .error, .text-red-500, .text-destructive').length");
-            try { await submitBtn.ClickAsync(new LocatorClickOptions { Timeout = 3000 }); } catch { }
-            await page.WaitForTimeoutAsync(400);
+            try { await submitBtn.ClickAsync(new LocatorClickOptions { Timeout = 2500 }); } catch { }
+            await page.WaitForTimeoutAsync(220);
             var afterEmptySig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('[aria-invalid=\"true\"], .error, .text-red-500, .text-destructive').length");
             var emptyHttpErrs = getErrCount() - beforeEmptyErrs;
             var stillOpenAfterEmpty = hasDialog ? await page.Locator("[role='dialog']:visible, .modal:visible").CountAsync() > 0 : true;
@@ -589,8 +591,8 @@ public class AppFlowAuditService : IAppFlowAuditService
             var beforeReq = getReqCount();
             var beforeErr = getErrCount();
             var beforeValidSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
-            try { await submitBtn.ClickAsync(new LocatorClickOptions { Timeout = 4000 }); } catch { }
-            await page.WaitForTimeoutAsync(750);
+            try { await submitBtn.ClickAsync(new LocatorClickOptions { Timeout = 3000 }); } catch { }
+            await page.WaitForTimeoutAsync(400);
             sw.Stop();
 
             var afterValidSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
