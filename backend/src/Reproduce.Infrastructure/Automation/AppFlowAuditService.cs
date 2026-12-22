@@ -132,10 +132,11 @@ public class AppFlowAuditService : IAppFlowAuditService
         // 1. Multi-View Click Actions & Forms Audit (audits landing view + every sidebar/nav view inside the SPA)
         if (req.TestClicks)
         {
+            var landingDeadline = DateTime.UtcNow.AddSeconds(14);
             await AuditCurrentViewControlsAsync(
                 page, "Landing", Math.Clamp(req.MaxClicksPerPage, 1, 25),
                 excludeSidebarNav: true, testedControlKeys, clickChecks, formChecks, issues,
-                () => reqCounter, () => errCounter, auditDeadline, ct);
+                () => reqCounter, () => errCounter, landingDeadline < auditDeadline ? landingDeadline : auditDeadline, ct);
 
             var navButtonsJson = await page.EvaluateAsync<string>(@"() => {
                 const out = [];
@@ -426,8 +427,14 @@ public class AppFlowAuditService : IAppFlowAuditService
 
             try
             {
-                var locator = page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
-                await locator.ClickAsync(new LocatorClickOptions { Timeout = 4000 });
+                var locator = !string.IsNullOrEmpty(c.Selector) && c.Selector.StartsWith("#")
+                    ? page.Locator(c.Selector).First
+                    : page.Locator($"button:has-text(\"{c.Text.Replace("\"", "\\\"")}\"):visible, [role='button']:has-text(\"{c.Text.Replace("\"", "\\\"")}\"):visible, [role='tab']:has-text(\"{c.Text.Replace("\"", "\\\"")}\"):visible").First;
+                if (await locator.CountAsync() == 0)
+                    locator = page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
+                if (!await locator.IsVisibleAsync())
+                    continue;
+                await locator.ClickAsync(new LocatorClickOptions { Timeout = 3500 });
                 await page.WaitForTimeoutAsync(180);
                 sw.Stop();
 
