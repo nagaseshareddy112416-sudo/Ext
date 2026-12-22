@@ -125,133 +125,72 @@ public class AppFlowAuditService : IAppFlowAuditService
         }
 
         var visitedPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { page.Url };
+        int viewsAudited = 1;
+        var testedControlKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // 1. Click Actions & Interactive Controls Audit (run first while on live authenticated page)
+        // 1. Multi-View Click Actions & Forms Audit (audits landing view + every sidebar/nav view inside the SPA)
         if (req.TestClicks)
         {
-            var clickablesJson = await page.EvaluateAsync<string>(@"() => {
+            await AuditCurrentViewControlsAsync(
+                page, "Landing", Math.Clamp(req.MaxClicksPerPage, 1, 25),
+                excludeSidebarNav: true, testedControlKeys, clickChecks, formChecks, issues,
+                () => reqCounter, () => errCounter, ct);
+
+            var navButtonsJson = await page.EvaluateAsync<string>(@"() => {
                 const out = [];
-                const els = Array.from(document.querySelectorAll('button, [role=""button""], [role=""tab""]'));
+                const els = Array.from(document.querySelectorAll('aside button, nav button, [class*=""sidebar"" i] button, [role=""navigation""] button'));
                 for (let i = 0; i < els.length; i++) {
                     const el = els[i];
                     const r = el.getBoundingClientRect();
                     if (r.width <= 0 || r.height <= 0) continue;
-                    const txt = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
-                    if (/logout|sign.?out|delete|remove|destroy|reset/i.test(txt)) continue;
-                    const idSel = el.id ? '#' + CSS.escape(el.id) : null;
-                    const disabled = el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
-                    const isActive = el.getAttribute('aria-current') === 'page'
-                        || el.getAttribute('aria-selected') === 'true'
-                        || el.getAttribute('data-state') === 'active';
-                    out.push({
-                        index: i,
-                        type: el.getAttribute('role') || el.tagName.toLowerCase(),
-                        text: (txt || 'Button #' + (i + 1)).slice(0, 60),
-                        selector: idSel || `${el.tagName.toLowerCase()}:nth-of-type(${i + 1})`,
-                        disabled,
-                        isActive
-                    });
+                    const txt = (el.innerText || el.getAttribute('aria-label') || '').trim();
+                    if (!txt || /logout|sign.?out|delete|remove|dark|light|theme/i.test(txt)) continue;
+                    out.push({ index: i, text: txt.slice(0, 60) });
                 }
                 return JSON.stringify(out);
             }");
-            var clickables = JsonSerializer.Deserialize<List<ClickCandidate>>(clickablesJson ?? "[]", JsonOpts) ?? new List<ClickCandidate>();
+            var navButtons = JsonSerializer.Deserialize<List<NavButtonCandidate>>(navButtonsJson ?? "[]", JsonOpts) ?? new List<NavButtonCandidate>();
 
-            foreach (var c in (clickables ?? new List<ClickCandidate>()).Take(Math.Clamp(req.MaxClicksPerPage, 1, 25)))
+            foreach (var nb in navButtons.Take(Math.Clamp(req.MaxPages, 1, 12)))
             {
                 if (ct.IsCancellationRequested) break;
                 var sw = Stopwatch.StartNew();
                 var beforeUrl = page.Url;
-                var beforeSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], .modal')?.innerHTML.length || 0)");
+                var beforeSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
                 var beforeReq = reqCounter;
                 var beforeErr = errCounter;
 
-                if (c.Disabled)
-                {
-                    sw.Stop();
-                    clickChecks.Add(new AppFlowClickCheckDto(
-                        beforeUrl, c.Type, c.Text, c.Selector, "Verify disabled state",
-                        "Control is properly disabled", "Passed", false, false, 0, 0, sw.ElapsedMilliseconds));
-                    continue;
-                }
-
                 try
                 {
-                    var locator = page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
-                    await locator.ClickAsync(new LocatorClickOptions { Timeout = 6000 });
-                    await page.WaitForTimeoutAsync(450);
+                    var navLoc = page.Locator("aside button, nav button, [class*='sidebar' i] button, [role='navigation'] button").Nth(nb.Index);
+                    await navLoc.ClickAsync(new LocatorClickOptions { Timeout = 5000 });
+                    await page.WaitForTimeoutAsync(600);
                     sw.Stop();
 
-                    var afterUrl = page.Url;
-                    var afterSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], [role=\"menu\"], .modal')?.innerHTML.length || 0)");
-                    var urlChanged = !string.Equals(beforeUrl, afterUrl, StringComparison.OrdinalIgnoreCase);
+                    var afterSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
+                    var urlChanged = !string.Equals(beforeUrl, page.Url, StringComparison.OrdinalIgnoreCase);
                     var domChanged = beforeSig != afterSig;
                     var netCount = reqCounter - beforeReq;
                     var httpErrs = errCounter - beforeErr;
-
                     var worked = urlChanged || domChanged || netCount > 0;
-                    var status = httpErrs > 0 ? "Failed" : (worked || c.IsActive) ? "Passed" : "Warning";
-                    var outcome = httpErrs > 0
-                        ? $"Triggered {httpErrs} HTTP error(s)"
-                        : worked
-                            ? $"Responded (url={urlChanged}, dom={domChanged}, net={netCount})"
-                            : c.IsActive
-                                ? "Already active tab/navigation item"
-                                : "No visible UI, URL, or network response";
+                    if (worked) viewsAudited++;
 
                     clickChecks.Add(new AppFlowClickCheckDto(
-                        beforeUrl, c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
-                        outcome, status, urlChanged, domChanged, netCount, httpErrs, sw.ElapsedMilliseconds));
+                        $"{page.Url} [{nb.Text}]", "nav-button", nb.Text, $"nav:{nb.Text}", $"Open '{nb.Text}'",
+                        worked ? $"Opened view (dom={domChanged}, net={netCount})" : "Already active view",
+                        httpErrs > 0 ? "Failed" : "Passed",
+                        urlChanged, domChanged, netCount, httpErrs, sw.ElapsedMilliseconds));
 
-                    if (httpErrs > 0)
-                    {
-                        issues.Add(new AppFlowIssueDto(
-                            "API Failure on Click", "High", beforeUrl, c.Text,
-                            $"Click '{c.Text}' ({c.Selector})", "Action succeeds without 4xx/5xx errors",
-                            outcome,
-                            new[] { $"Open {beforeUrl}", $"Click '{c.Text}'", "Observe HTTP >= 400 response in network tab." }));
-                    }
-                    else if (!worked && !c.IsActive)
-                    {
-                        issues.Add(new AppFlowIssueDto(
-                            "Dead / Unresponsive Control", "Medium", beforeUrl, c.Text,
-                            $"Click '{c.Text}' ({c.Selector})", "Click triggers navigation, UI state change, or API request",
-                            "Click produced no observable DOM, URL, or network change",
-                            new[] { $"Open {beforeUrl}", $"Click '{c.Text}'", "Observe no reaction." }));
-                    }
-
-                    // If clicking opened a dialog or form, test empty validation + realistic submit reactions
-                    await TestOpenFormAndReactionsAsync(page, c.Text, formChecks, issues, () => reqCounter, () => errCounter);
-
-                    // Dismiss any opened modal/popover/Radix menu so subsequent clicks are not pointer-blocked
-                    try
-                    {
-                        var hasOverlay = await page.EvaluateAsync<bool>(@"() =>
-                            getComputedStyle(document.body).pointerEvents === 'none'
-                            || getComputedStyle(document.documentElement).pointerEvents === 'none'
-                            || !!document.querySelector('[role=""dialog""], [role=""menu""], [data-radix-popper-content-wrapper]')");
-                        if (hasOverlay)
-                        {
-                            await page.Keyboard.PressAsync("Escape");
-                            await page.WaitForTimeoutAsync(200);
-                        }
-                    }
-                    catch { /* best effort */ }
-
-                    if (urlChanged)
-                    {
-                        try
-                        {
-                            await page.GoBackAsync(new PageGoBackOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 8000 });
-                            await page.WaitForTimeoutAsync(400);
-                        }
-                        catch { /* best effort */ }
-                    }
+                    await AuditCurrentViewControlsAsync(
+                        page, nb.Text, Math.Clamp(req.MaxClicksPerPage, 1, 25),
+                        excludeSidebarNav: true, testedControlKeys, clickChecks, formChecks, issues,
+                        () => reqCounter, () => errCounter, ct);
                 }
                 catch (Exception ex)
                 {
                     sw.Stop();
                     clickChecks.Add(new AppFlowClickCheckDto(
-                        beforeUrl, c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
+                        beforeUrl, "nav-button", nb.Text, $"nav:{nb.Text}", $"Open '{nb.Text}'",
                         $"Click failed: {ex.Message}", "Warning", false, false, 0, 0, sw.ElapsedMilliseconds));
                 }
             }
@@ -390,7 +329,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         return new AppFlowAuditReportDto(
             req.TargetUrl,
             DateTime.UtcNow,
-            visitedPages.Count,
+            Math.Max(visitedPages.Count, viewsAudited),
             clickChecks.Count,
             clickChecks.Count(c => c.Status == "Passed"),
             clickChecks.Count(c => c.Status == "Warning"),
@@ -416,6 +355,151 @@ public class AppFlowAuditService : IAppFlowAuditService
             var frame = ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("AppFlowAuditService"))?.Trim()
                 ?? ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim();
             throw new AppException($"App audit failed ({ex.GetType().Name}): {ex.Message}" + (frame is not null ? $" [{frame}]" : ""));
+        }
+    }
+
+    private static async Task AuditCurrentViewControlsAsync(
+        IPage page,
+        string viewLabel,
+        int maxClicks,
+        bool excludeSidebarNav,
+        HashSet<string> testedControlKeys,
+        List<AppFlowClickCheckDto> clickChecks,
+        List<AppFlowFormCheckDto> formChecks,
+        List<AppFlowIssueDto> issues,
+        Func<int> getReqCount,
+        Func<int> getErrCount,
+        CancellationToken ct)
+    {
+        var clickablesJson = await page.EvaluateAsync<string>(@"(excludeNav) => {
+            const out = [];
+            const els = Array.from(document.querySelectorAll('button, [role=""button""], [role=""tab""]'));
+            for (let i = 0; i < els.length; i++) {
+                const el = els[i];
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height <= 0) continue;
+                if (excludeNav && el.closest('aside, nav, [class*=""sidebar"" i], [role=""navigation""]')) continue;
+                const txt = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+                if (/logout|sign.?out|delete|remove|destroy|reset/i.test(txt)) continue;
+                const idSel = el.id ? '#' + CSS.escape(el.id) : null;
+                const disabled = el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+                const isActive = el.getAttribute('aria-current') === 'page'
+                    || el.getAttribute('aria-selected') === 'true'
+                    || el.getAttribute('data-state') === 'active';
+                out.push({
+                    index: i,
+                    type: el.getAttribute('role') || el.tagName.toLowerCase(),
+                    text: (txt || 'Button #' + (i + 1)).slice(0, 60),
+                    selector: idSel || `${el.tagName.toLowerCase()}:nth-of-type(${i + 1})`,
+                    disabled,
+                    isActive
+                });
+            }
+            return JSON.stringify(out);
+        }", excludeSidebarNav);
+        var clickables = JsonSerializer.Deserialize<List<ClickCandidate>>(clickablesJson ?? "[]", JsonOpts) ?? new List<ClickCandidate>();
+
+        int testedInView = 0;
+        foreach (var c in clickables)
+        {
+            if (ct.IsCancellationRequested || testedInView >= maxClicks) break;
+            var key = $"{viewLabel}|{c.Text}|{c.Selector}";
+            if (!testedControlKeys.Add(key)) continue;
+            testedInView++;
+
+            var sw = Stopwatch.StartNew();
+            var beforeUrl = page.Url;
+            var beforeSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], .modal')?.innerHTML.length || 0)");
+            var beforeReq = getReqCount();
+            var beforeErr = getErrCount();
+
+            if (c.Disabled)
+            {
+                sw.Stop();
+                clickChecks.Add(new AppFlowClickCheckDto(
+                    $"{beforeUrl} [{viewLabel}]", c.Type, c.Text, c.Selector, "Verify disabled state",
+                    "Control is properly disabled", "Passed", false, false, 0, 0, sw.ElapsedMilliseconds));
+                continue;
+            }
+
+            try
+            {
+                var locator = page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
+                await locator.ClickAsync(new LocatorClickOptions { Timeout = 5000 });
+                await page.WaitForTimeoutAsync(300);
+                sw.Stop();
+
+                var afterUrl = page.Url;
+                var afterSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], [role=\"menu\"], .modal')?.innerHTML.length || 0)");
+                var urlChanged = !string.Equals(beforeUrl, afterUrl, StringComparison.OrdinalIgnoreCase);
+                var domChanged = beforeSig != afterSig;
+                var netCount = getReqCount() - beforeReq;
+                var httpErrs = getErrCount() - beforeErr;
+
+                var worked = urlChanged || domChanged || netCount > 0;
+                var status = httpErrs > 0 ? "Failed" : (worked || c.IsActive) ? "Passed" : "Warning";
+                var outcome = httpErrs > 0
+                    ? $"Triggered {httpErrs} HTTP error(s)"
+                    : worked
+                        ? $"Responded (url={urlChanged}, dom={domChanged}, net={netCount})"
+                        : c.IsActive
+                            ? "Already active tab/navigation item"
+                            : "No visible UI, URL, or network response";
+
+                clickChecks.Add(new AppFlowClickCheckDto(
+                    $"{beforeUrl} [{viewLabel}]", c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
+                    outcome, status, urlChanged, domChanged, netCount, httpErrs, sw.ElapsedMilliseconds));
+
+                if (httpErrs > 0)
+                {
+                    issues.Add(new AppFlowIssueDto(
+                        "API Failure on Click", "High", $"{beforeUrl} [{viewLabel}]", c.Text,
+                        $"Click '{c.Text}' ({c.Selector})", "Action succeeds without 4xx/5xx errors",
+                        outcome,
+                        new[] { $"Open {viewLabel}", $"Click '{c.Text}'", "Observe HTTP >= 400 response in network tab." }));
+                }
+                else if (!worked && !c.IsActive)
+                {
+                    issues.Add(new AppFlowIssueDto(
+                        "Dead / Unresponsive Control", "Medium", $"{beforeUrl} [{viewLabel}]", c.Text,
+                        $"Click '{c.Text}' ({c.Selector})", "Click triggers navigation, UI state change, or API request",
+                        "Click produced no observable DOM, URL, or network change",
+                        new[] { $"Open {viewLabel}", $"Click '{c.Text}'", "Observe no reaction." }));
+                }
+
+                await TestOpenFormAndReactionsAsync(page, $"{viewLabel}: {c.Text}", formChecks, issues, getReqCount, getErrCount);
+
+                try
+                {
+                    var hasOverlay = await page.EvaluateAsync<bool>(@"() =>
+                        getComputedStyle(document.body).pointerEvents === 'none'
+                        || getComputedStyle(document.documentElement).pointerEvents === 'none'
+                        || !!document.querySelector('[role=""dialog""], [role=""menu""], [data-radix-popper-content-wrapper]')");
+                    if (hasOverlay)
+                    {
+                        await page.Keyboard.PressAsync("Escape");
+                        await page.WaitForTimeoutAsync(180);
+                    }
+                }
+                catch { /* best effort */ }
+
+                if (urlChanged)
+                {
+                    try
+                    {
+                        await page.GoBackAsync(new PageGoBackOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 6000 });
+                        await page.WaitForTimeoutAsync(300);
+                    }
+                    catch { /* best effort */ }
+                }
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                clickChecks.Add(new AppFlowClickCheckDto(
+                    $"{beforeUrl} [{viewLabel}]", c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
+                    $"Click failed: {ex.Message}", "Warning", false, false, 0, 0, sw.ElapsedMilliseconds));
+            }
         }
     }
 
@@ -589,6 +673,12 @@ public class AppFlowAuditService : IAppFlowAuditService
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
+
+    private sealed class NavButtonCandidate
+    {
+        public int Index { get; set; }
+        public string Text { get; set; } = string.Empty;
+    }
 
     private sealed class NavCandidate
     {
