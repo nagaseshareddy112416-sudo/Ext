@@ -159,6 +159,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       s.accessToken = msg.accessToken;
       if (msg.refreshToken) (s as any).refreshToken = msg.refreshToken;
       if (msg.userRole !== undefined) (s as any).userRole = msg.userRole;
+      if (msg.userName !== undefined) (s as any).userName = msg.userName;
+      if (msg.userEmail !== undefined) (s as any).userEmail = msg.userEmail;
+      if (msg.orgName !== undefined) (s as any).orgName = msg.orgName;
       s.organizationId = msg.organizationId;
       s.projectId = msg.projectId;
       s.environmentId = msg.environmentId;
@@ -709,6 +712,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       s.apiUrl = PROD_API_URL;
       s.accessToken = null;
       s.sessionId = null;
+      delete (s as any).userName;
+      delete (s as any).userEmail;
+      delete (s as any).orgName;
       await saveState(s);
       sendResponse({ ok: true });
       return;

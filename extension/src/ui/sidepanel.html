@@ -50,6 +50,31 @@
     .msg.err { background: rgba(239,112,124,0.14); color: var(--bad); }
     .link-btn { background: none; border: none; color: var(--mut); font-size: 11px; cursor: pointer; text-decoration: underline; }
     .theme-sel { width: auto; padding: 2px 6px; font-size: 10.5px; border-radius: 6px; }
+    .profile-wrap { position: relative; }
+    .profile-btn {
+      display: none; align-items: center; gap: 6px; padding: 3px 8px 3px 4px;
+      background: var(--el); color: var(--ink); border: 1px solid var(--ln);
+      border-radius: 99px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+      transition: border-color .15s, background .15s; max-width: 145px;
+    }
+    .profile-btn:hover { border-color: var(--ac); background: var(--el2); }
+    .profile-av {
+      width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--ac), var(--teal)); color: #fff;
+      font-size: 10px; font-weight: 700; flex-shrink: 0;
+    }
+    .profile-name-short { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-menu {
+      position: absolute; top: calc(100% + 6px); right: 0; width: 225px; z-index: 40;
+      background: var(--sf); border: 1px solid var(--ln); border-radius: 10px; padding: 10px;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.42); display: none;
+    }
+    .profile-menu.open { display: block; }
+    .profile-meta { font-size: 11px; color: var(--mut); margin-top: 2px; word-break: break-all; }
+    .profile-divider { height: 1px; background: var(--ln); margin: 8px 0; }
+    .profile-kv { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-top: 4px; }
+    .profile-kv span { color: var(--mut); }
+    .profile-kv b { color: var(--ink); font-weight: 600; }
     .auth-3d-wrap { perspective: 900px; }
     .auth-3d-card {
       position: relative; overflow: hidden; border: 1px solid rgba(130,117,255,0.28);
@@ -87,7 +112,27 @@
         <option value="light">Light</option>
         <option value="system">System</option>
       </select>
-      <button id="signOutBtn" class="link-btn" style="display:none;">Sign out</button>
+      <div class="profile-wrap">
+        <button id="profileBtn" type="button" class="profile-btn" title="Account &amp; Profile">
+          <span id="profileAvatar" class="profile-av">U</span>
+          <span id="profileNameShort" class="profile-name-short">User</span>
+          <span style="font-size:9px; color:var(--mut);">▾</span>
+        </button>
+        <div id="profileMenu" class="profile-menu">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="profileMenuAvatar" class="profile-av" style="width:28px; height:28px; font-size:11.5px;">U</span>
+            <div style="min-width:0;">
+              <div id="profileFullName" style="font-weight:700; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">User</div>
+              <div id="profileEmail" class="profile-meta">—</div>
+            </div>
+          </div>
+          <div class="profile-divider"></div>
+          <div class="profile-kv"><span>Role</span><b id="profileRole">Tester</b></div>
+          <div class="profile-kv"><span>Organization</span><b id="profileOrg">—</b></div>
+          <div class="profile-divider"></div>
+          <button id="signOutBtn" type="button" class="btn btn-danger btn-sm">Sign Out</button>
+        </div>
+      </div>
     </div>
   </div>
 

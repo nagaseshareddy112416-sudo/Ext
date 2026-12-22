@@ -4,6 +4,9 @@ let apiUrl = 'https://ext-u03f.onrender.com/api/v1';
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
 let orgId: string | null = null;
+let orgName: string | null = null;
+let userName: string | null = null;
+let userEmail: string | null = null;
 let userRole = 4;
 let forceReport = false;
 let submittedSessionId: string | null = null;
@@ -40,8 +43,20 @@ async function init() {
     accessToken = state.accessToken;
     refreshToken = state.refreshToken || null;
     orgId = state.organizationId;
+    orgName = state.orgName || null;
+    userName = state.userName || null;
+    userEmail = state.userEmail || null;
     userRole = state.userRole ?? 4;
     showRecorder();
+    if (!userName || !userEmail) {
+      api('/auth/me').then((me: any) => {
+        userName = me?.fullName || me?.user?.fullName || userName;
+        userEmail = me?.email || me?.user?.email || userEmail;
+        orgName = me?.organizations?.find((o: any) => o.id === orgId)?.name || me?.organizations?.[0]?.name || orgName;
+        renderProfileHeader();
+        chrome.runtime.sendMessage({ type: 'REPRO_SET_AUTH', apiUrl, accessToken, refreshToken, organizationId: orgId, userRole, userName, userEmail, orgName }).catch(() => {});
+      }).catch(() => {});
+    }
     try {
       await loadProjects();
       syncUI(state);
@@ -50,7 +65,8 @@ async function init() {
       accessToken = null;
       $('recorderCard').style.display = 'none';
       $('authCard').style.display = 'block';
-      $('signOutBtn').style.display = 'none';
+      $('profileBtn').style.display = 'none';
+      $('profileMenu').classList.remove('open');
       $('authMsg').textContent = 'Please sign in again to load your projects.';
       $('authMsg').style.display = 'block';
     }
@@ -81,7 +97,8 @@ async function api(path: string, method = 'GET', body?: unknown) {
     accessToken = null;
     $('recorderCard').style.display = 'none';
     $('authCard').style.display = 'block';
-    $('signOutBtn').style.display = 'none';
+    $('profileBtn').style.display = 'none';
+    $('profileMenu').classList.remove('open');
     $('authMsg').textContent = 'Session expired. Please sign in again.';
     $('authMsg').style.display = 'block';
     throw new Error('Session expired');
@@ -91,10 +108,31 @@ async function api(path: string, method = 'GET', body?: unknown) {
   return json.data;
 }
 
+function renderProfileHeader() {
+  const roleNames = ['', 'Super Admin', 'Org Admin', 'QA Lead', 'Tester', 'Developer', 'Viewer'];
+  const roleLabel = roleNames[userRole] || 'Member';
+  const displayName = userName || userEmail?.split('@')[0] || 'User';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(p => p[0].toUpperCase())
+    .join('') || 'U';
+
+  $('profileAvatar').textContent = initials;
+  $('profileMenuAvatar').textContent = initials;
+  $('profileNameShort').textContent = displayName;
+  $('profileFullName').textContent = displayName;
+  $('profileEmail').textContent = userEmail || 'Signed in';
+  $('profileRole').textContent = roleLabel;
+  $('profileOrg').textContent = orgName || 'Workspace';
+  $('profileBtn').style.display = 'inline-flex';
+}
+
 function showRecorder() {
   $('authCard').style.display = 'none';
   $('recorderCard').style.display = 'block';
-  $('signOutBtn').style.display = 'inline-block';
+  renderProfileHeader();
   const roleNames = ['', 'Admin', 'Admin', 'QA Lead', 'Tester', 'Developer', 'Viewer'];
   const rb = $('roleBadge');
   rb.textContent = roleNames[userRole] || 'Member';
@@ -283,8 +321,21 @@ $('loginBtn').onclick = async () => {
     accessToken = data.accessToken;
     refreshToken = data.refreshToken;
     orgId = data.organizations?.[0]?.id || null;
+    orgName = data.organizations?.[0]?.name || null;
+    userName = data.user?.fullName || email.split('@')[0];
+    userEmail = data.user?.email || email;
     userRole = data.organizations?.[0]?.role ?? 4;
-    await chrome.runtime.sendMessage({ type: 'REPRO_SET_AUTH', apiUrl, accessToken, refreshToken, organizationId: orgId, userRole });
+    await chrome.runtime.sendMessage({
+      type: 'REPRO_SET_AUTH',
+      apiUrl,
+      accessToken,
+      refreshToken,
+      organizationId: orgId,
+      userRole,
+      userName,
+      userEmail,
+      orgName
+    });
     showRecorder();
     await loadProjects();
   } catch (err: any) {
@@ -296,12 +347,30 @@ $('loginBtn').onclick = async () => {
   }
 };
 
+$('profileBtn').onclick = (e) => {
+  e.stopPropagation();
+  $('profileMenu').classList.toggle('open');
+};
+
+document.addEventListener('click', (e) => {
+  const menu = $('profileMenu');
+  const btn = $('profileBtn');
+  if (menu.classList.contains('open') && !menu.contains(e.target as Node) && !btn.contains(e.target as Node)) {
+    menu.classList.remove('open');
+  }
+});
+
 $('signOutBtn').onclick = async () => {
+  $('profileMenu').classList.remove('open');
   await chrome.runtime.sendMessage({ type: 'REPRO_SIGN_OUT' });
   accessToken = null;
+  userName = null;
+  userEmail = null;
+  orgName = null;
   $('recorderCard').style.display = 'none';
   $('authCard').style.display = 'block';
-  $('signOutBtn').style.display = 'none';
+  $('profileBtn').style.display = 'none';
+  $('roleBadge').style.display = 'none';
 };
 
 $<HTMLSelectElement>('projectSel').onchange = async e => {
