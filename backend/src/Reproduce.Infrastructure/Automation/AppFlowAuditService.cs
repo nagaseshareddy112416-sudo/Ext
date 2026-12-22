@@ -102,6 +102,7 @@ public class AppFlowAuditService : IAppFlowAuditService
             {
                 await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
             }
+            try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new PageWaitForLoadStateOptions { Timeout = 4000 }); } catch { }
             await page.WaitForTimeoutAsync(1000);
         }
         catch (Exception ex)
@@ -111,88 +112,7 @@ public class AppFlowAuditService : IAppFlowAuditService
 
         var visitedPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { page.Url };
 
-        // 1. Navigation & Route Transitions Audit
-        if (req.TestNavigation)
-        {
-            var linksJson = await page.EvaluateAsync<string>(@"() => {
-                const origin = location.origin;
-                const seen = new Set();
-                const out = [];
-                for (const a of Array.from(document.querySelectorAll('a[href]'))) {
-                    const r = a.getBoundingClientRect();
-                    if (r.width <= 0 || r.height <= 0) continue;
-                    const href = a.getAttribute('href') || '';
-                    if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) continue;
-                    let abs;
-                    try { abs = new URL(href, location.href).href; } catch { continue; }
-                    if (!abs.startsWith(origin) || seen.has(abs)) continue;
-                    const txt = (a.innerText || a.getAttribute('aria-label') || href).trim();
-                    if (/logout|sign.?out|delete|remove/i.test(txt + ' ' + href)) continue;
-                    seen.add(abs);
-                    out.push({ text: txt.slice(0, 60), url: abs });
-                }
-                return JSON.stringify(out.slice(0, 12));
-            }");
-            var links = JsonSerializer.Deserialize<List<NavCandidate>>(linksJson ?? "[]", JsonOpts) ?? new List<NavCandidate>();
-
-            foreach (var link in (links ?? new List<NavCandidate>()).Take(Math.Clamp(req.MaxPages, 1, 12)))
-            {
-                if (ct.IsCancellationRequested) break;
-                var srcUrl = page.Url;
-                try
-                {
-                    var navResp = await page.GotoAsync(link.Url, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15000 });
-                    await page.WaitForTimeoutAsync(600);
-                    var status = navResp?.Status ?? 200;
-                    var textLen = await page.EvaluateAsync<int>("() => (document.body?.innerText || '').trim().length");
-                    visitedPages.Add(page.Url);
-
-                    bool backOk = false;
-                    try
-                    {
-                        await page.GoBackAsync(new PageGoBackOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 8000 });
-                        await page.WaitForTimeoutAsync(300);
-                        backOk = page.Url != link.Url || link.Url == srcUrl;
-                        await page.GoForwardAsync(new PageGoForwardOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 8000 });
-                        await page.WaitForTimeoutAsync(300);
-                    }
-                    catch { backOk = false; }
-
-                    var ok = status < 400 && textLen > 20;
-                    navChecks.Add(new AppFlowNavCheckDto(
-                        srcUrl, link.Url, link.Text, status, textLen, backOk,
-                        ok ? "Passed" : "Failed",
-                        ok ? $"Loaded ({status}, {textLen} chars)" : $"Blank or error page (HTTP {status}, {textLen} chars)"));
-
-                    if (!ok)
-                    {
-                        issues.Add(new AppFlowIssueDto(
-                            "Broken Navigation", status >= 400 ? "High" : "Medium", link.Url,
-                            link.Text, $"Navigate to {link.Url}",
-                            "Page renders content with HTTP < 400",
-                            $"HTTP {status}, rendered {textLen} chars",
-                            new[] { $"Open {srcUrl}", $"Click link '{link.Text}' ({link.Url})", "Observe blank or error response." }));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    navChecks.Add(new AppFlowNavCheckDto(srcUrl, link.Url, link.Text, 0, 0, false, "Failed", ex.Message));
-                    issues.Add(new AppFlowIssueDto(
-                        "Navigation Timeout / Error", "High", link.Url, link.Text,
-                        $"Navigate to {link.Url}", "Page loads cleanly", ex.Message,
-                        new[] { $"Open {srcUrl}", $"Click '{link.Text}'", $"Navigation failed: {ex.Message}" }));
-                }
-            }
-
-            try
-            {
-                await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15000 });
-                await page.WaitForTimeoutAsync(600);
-            }
-            catch { /* continue on current page if return navigation aborts */ }
-        }
-
-        // 2. Click Actions & Interactive Controls Audit
+        // 1. Click Actions & Interactive Controls Audit (run first while on live authenticated page)
         if (req.TestClicks)
         {
             var clickablesJson = await page.EvaluateAsync<string>(@"() => {
@@ -283,7 +203,7 @@ public class AppFlowAuditService : IAppFlowAuditService
                     {
                         try
                         {
-                            await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 12000 });
+                            await page.GoBackAsync(new PageGoBackOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 8000 });
                             await page.WaitForTimeoutAsync(400);
                         }
                         catch { /* best effort */ }
@@ -295,6 +215,83 @@ public class AppFlowAuditService : IAppFlowAuditService
                     clickChecks.Add(new AppFlowClickCheckDto(
                         beforeUrl, c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
                         $"Click failed: {ex.Message}", "Warning", false, false, 0, 0, sw.ElapsedMilliseconds));
+                }
+            }
+        }
+
+        // 2. Navigation & Route Transitions Audit (click actual links so SPA routers work)
+        if (req.TestNavigation)
+        {
+            var linksJson = await page.EvaluateAsync<string>(@"() => {
+                const origin = location.origin;
+                const seen = new Set();
+                const out = [];
+                const els = Array.from(document.querySelectorAll('a[href]'));
+                for (let i = 0; i < els.length; i++) {
+                    const a = els[i];
+                    const r = a.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0) continue;
+                    const href = a.getAttribute('href') || '';
+                    if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) continue;
+                    let abs;
+                    try { abs = new URL(href, location.href).href; } catch { continue; }
+                    if (!abs.startsWith(origin) || seen.has(abs)) continue;
+                    const txt = (a.innerText || a.getAttribute('aria-label') || href).trim();
+                    if (/logout|sign.?out|delete|remove/i.test(txt + ' ' + href)) continue;
+                    seen.add(abs);
+                    out.push({ index: i, text: txt.slice(0, 60), url: abs });
+                }
+                return JSON.stringify(out.slice(0, 12));
+            }");
+            var links = JsonSerializer.Deserialize<List<NavCandidate>>(linksJson ?? "[]", JsonOpts) ?? new List<NavCandidate>();
+
+            foreach (var link in (links ?? new List<NavCandidate>()).Take(Math.Clamp(req.MaxPages, 1, 12)))
+            {
+                if (ct.IsCancellationRequested) break;
+                var srcUrl = page.Url;
+                var beforeErr = errCounter;
+                try
+                {
+                    await page.Locator("a[href]").Nth(link.Index).ClickAsync(new LocatorClickOptions { Timeout = 5000 });
+                    await page.WaitForTimeoutAsync(700);
+                    var textLen = await page.EvaluateAsync<int>("() => (document.body?.innerText || '').trim().length");
+                    var newHttpErrs = errCounter - beforeErr;
+                    visitedPages.Add(page.Url);
+
+                    bool backOk = false;
+                    try
+                    {
+                        await page.GoBackAsync(new PageGoBackOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 8000 });
+                        await page.WaitForTimeoutAsync(300);
+                        backOk = page.Url != link.Url || link.Url == srcUrl;
+                        await page.GoForwardAsync(new PageGoForwardOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 8000 });
+                        await page.WaitForTimeoutAsync(300);
+                    }
+                    catch { backOk = false; }
+
+                    var ok = newHttpErrs == 0 && textLen > 20;
+                    navChecks.Add(new AppFlowNavCheckDto(
+                        srcUrl, page.Url, link.Text, newHttpErrs > 0 ? 404 : 200, textLen, backOk,
+                        ok ? "Passed" : "Failed",
+                        ok ? $"Loaded ({textLen} chars)" : $"Error or blank page ({newHttpErrs} HTTP errors, {textLen} chars)"));
+
+                    if (!ok)
+                    {
+                        issues.Add(new AppFlowIssueDto(
+                            "Broken Navigation", newHttpErrs > 0 ? "High" : "Medium", page.Url,
+                            link.Text, $"Click '{link.Text}'",
+                            "Page renders content without HTTP errors",
+                            $"{newHttpErrs} HTTP error(s), rendered {textLen} chars",
+                            new[] { $"Open {srcUrl}", $"Click link '{link.Text}'", "Observe blank or error response." }));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    navChecks.Add(new AppFlowNavCheckDto(srcUrl, link.Url, link.Text, 0, 0, false, "Failed", ex.Message));
+                    issues.Add(new AppFlowIssueDto(
+                        "Navigation Timeout / Error", "High", link.Url, link.Text,
+                        $"Click '{link.Text}'", "Page loads cleanly", ex.Message,
+                        new[] { $"Open {srcUrl}", $"Click '{link.Text}'", $"Navigation failed: {ex.Message}" }));
                 }
             }
         }
@@ -429,6 +426,7 @@ public class AppFlowAuditService : IAppFlowAuditService
 
     private sealed class NavCandidate
     {
+        public int Index { get; set; }
         public string Text { get; set; } = string.Empty;
         public string Url { get; set; } = string.Empty;
     }
