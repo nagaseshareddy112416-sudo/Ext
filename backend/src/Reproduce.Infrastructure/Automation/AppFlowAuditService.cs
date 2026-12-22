@@ -50,8 +50,25 @@ public class AppFlowAuditService : IAppFlowAuditService
         var consoleErrors = new List<string>();
         var apiErrors = new List<string>();
 
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        IPlaywright playwright;
+        IBrowser browser;
+        try
+        {
+            playwright = await Playwright.CreateAsync();
+            browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+            {
+                Headless = true,
+                Args = new[] { "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu" }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Playwright Chromium launch failed during AppFlowAudit");
+            throw new AppException($"Automated browser failed to start: {ex.Message}");
+        }
+
+        using var _pw = playwright;
+        await using var _br = browser;
         var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1440, Height = 900 } });
         var page = await context.NewPageAsync();
         page.SetDefaultTimeout(12000);
@@ -75,8 +92,15 @@ public class AppFlowAuditService : IAppFlowAuditService
 
         await PerformPreLoginAsync(page, req.PreLogin, req.TargetUrl);
 
-        var initialResp = await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
-        await page.WaitForTimeoutAsync(900);
+        try
+        {
+            await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
+            await page.WaitForTimeoutAsync(900);
+        }
+        catch (Exception ex)
+        {
+            throw new AppException($"Could not load target URL '{req.TargetUrl}': {ex.Message}");
+        }
 
         var visitedPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { page.Url };
 
@@ -152,8 +176,12 @@ public class AppFlowAuditService : IAppFlowAuditService
                 }
             }
 
-            await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15000 });
-            await page.WaitForTimeoutAsync(600);
+            try
+            {
+                await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15000 });
+                await page.WaitForTimeoutAsync(600);
+            }
+            catch { /* continue on current page if return navigation aborts */ }
         }
 
         // 2. Click Actions & Interactive Controls Audit
@@ -244,8 +272,12 @@ public class AppFlowAuditService : IAppFlowAuditService
 
                     if (urlChanged)
                     {
-                        await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 12000 });
-                        await page.WaitForTimeoutAsync(400);
+                        try
+                        {
+                            await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 12000 });
+                            await page.WaitForTimeoutAsync(400);
+                        }
+                        catch { /* best effort */ }
                     }
                 }
                 catch (Exception ex)
