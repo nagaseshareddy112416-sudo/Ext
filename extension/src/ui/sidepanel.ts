@@ -37,7 +37,6 @@ async function init() {
   const state = await chrome.runtime.sendMessage({ type: 'REPRO_GET_STATE' });
   if (state?.apiUrl) {
     apiUrl = state.apiUrl;
-    $<HTMLInputElement>('apiUrl').value = apiUrl;
   }
   if (state?.accessToken) {
     accessToken = state.accessToken;
@@ -310,7 +309,6 @@ $('togglePwdBtn').onclick = () => {
 $('loginBtn').onclick = async () => {
   const loginBtn = $<HTMLButtonElement>('loginBtn');
   if (loginBtn.disabled) return;
-  apiUrl = $<HTMLInputElement>('apiUrl').value.trim().replace(/\/$/, '');
   const email = $<HTMLInputElement>('email').value.trim();
   const password = $<HTMLInputElement>('password').value;
   $('authMsg').style.display = 'none';
