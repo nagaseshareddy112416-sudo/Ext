@@ -595,7 +595,10 @@ export class BreakerTestingComponent implements OnInit {
       },
       error: err => {
         this.auditing.set(false);
-        this.notifs.pushToast('App Audit Failed', err?.error?.message || 'Execution error', 'error');
+        const msg = err?.status === 404
+          ? 'Backend endpoint not deployed yet (HTTP 404). Trigger Manual Deploy on Render.'
+          : (err?.error?.message || (err?.status ? `HTTP ${err.status} error` : 'Execution error'));
+        this.notifs.pushToast('App Audit Failed', msg, 'error');
       }
     });
   }
