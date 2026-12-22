@@ -49,6 +49,7 @@ export class NotificationService {
 
     this.hub = new signalR.HubConnectionBuilder()
       .withUrl(environment.hubUrl, { accessTokenFactory: () => this.auth.getAccessToken() ?? '' })
+      .configureLogging(signalR.LogLevel.None)
       .withAutomaticReconnect()
       .build();
 
