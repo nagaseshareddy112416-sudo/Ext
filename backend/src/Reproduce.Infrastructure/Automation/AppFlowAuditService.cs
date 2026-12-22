@@ -1,0 +1,363 @@
+using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Playwright;
+using Reproduce.Application.Common.Interfaces;
+using Reproduce.Application.Common.Models;
+using Reproduce.Application.DTOs;
+using Reproduce.Domain.Enums;
+
+namespace Reproduce.Infrastructure.Automation;
+
+public interface IAppFlowAuditService
+{
+    Task<AppFlowAuditReportDto> RunAppFlowAuditAsync(Guid organizationId, RunAppFlowAuditRequest req, CancellationToken ct = default);
+}
+
+public class AppFlowAuditService : IAppFlowAuditService
+{
+    private readonly IApplicationDbContext _db;
+    private readonly ILogger<AppFlowAuditService> _logger;
+
+    public AppFlowAuditService(IApplicationDbContext db, ILogger<AppFlowAuditService> logger)
+    {
+        _db = db;
+        _logger = logger;
+    }
+
+    public async Task<AppFlowAuditReportDto> RunAppFlowAuditAsync(
+        Guid organizationId,
+        RunAppFlowAuditRequest req,
+        CancellationToken ct = default)
+    {
+        if (!req.ConfirmAuthorized)
+            throw new AppException("Explicit authorization confirmation is required before running an application flow audit.");
+
+        if (!Uri.TryCreate(req.TargetUrl, UriKind.Absolute, out var targetUri))
+            throw new AppException("A valid absolute TargetUrl is required.");
+
+        var env = await _db.Environments.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == req.EnvironmentId && e.ProjectId == req.ProjectId && e.OrganizationId == organizationId, ct)
+            ?? throw new NotFoundException("Target environment not found.");
+
+        if (env.Type == EnvironmentType.Production || !env.AllowBreakerTesting)
+            throw new ForbiddenException("Automated testing is disabled on Production environments.");
+
+        var issues = new List<AppFlowIssueDto>();
+        var clickChecks = new List<AppFlowClickCheckDto>();
+        var navChecks = new List<AppFlowNavCheckDto>();
+        var responsiveChecks = new List<AppFlowResponsiveCheckDto>();
+        var consoleErrors = new List<string>();
+        var apiErrors = new List<string>();
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1440, Height = 900 } });
+        var page = await context.NewPageAsync();
+        page.SetDefaultTimeout(12000);
+
+        int reqCounter = 0;
+        int errCounter = 0;
+        page.Request += (_, _) => reqCounter++;
+        page.Response += (_, resp) =>
+        {
+            if (resp.Status >= 400 && !resp.Url.Contains("favicon.ico"))
+            {
+                errCounter++;
+                apiErrors.Add($"{resp.Status} {resp.Request.Method} {resp.Url}");
+            }
+        };
+        page.PageError += (_, msg) => consoleErrors.Add($"PageError: {msg}");
+        page.Console += (_, msg) =>
+        {
+            if (msg.Type == "error") consoleErrors.Add($"ConsoleError: {msg.Text}");
+        };
+
+        await PerformPreLoginAsync(page, req.PreLogin, req.TargetUrl);
+
+        var initialResp = await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
+        await page.WaitForTimeoutAsync(900);
+
+        var visitedPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { page.Url };
+
+        // 1. Navigation & Route Transitions Audit
+        if (req.TestNavigation)
+        {
+            var links = await page.EvaluateAsync<List<NavCandidate>>(@"() => {
+                const origin = location.origin;
+                const seen = new Set();
+                const out = [];
+                for (const a of Array.from(document.querySelectorAll('a[href]'))) {
+                    const r = a.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0) continue;
+                    const href = a.getAttribute('href') || '';
+                    if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) continue;
+                    let abs;
+                    try { abs = new URL(href, location.href).href; } catch { continue; }
+                    if (!abs.startsWith(origin) || seen.has(abs)) continue;
+                    const txt = (a.innerText || a.getAttribute('aria-label') || href).trim();
+                    if (/logout|sign.?out|delete|remove/i.test(txt + ' ' + href)) continue;
+                    seen.add(abs);
+                    out.push({ text: txt.slice(0, 60), url: abs });
+                }
+                return out.slice(0, 12);
+            }");
+
+            foreach (var link in links.Take(Math.Clamp(req.MaxPages, 1, 12)))
+            {
+                if (ct.IsCancellationRequested) break;
+                var srcUrl = page.Url;
+                try
+                {
+                    var navResp = await page.GotoAsync(link.Url, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15000 });
+                    await page.WaitForTimeoutAsync(600);
+                    var status = navResp?.Status ?? 200;
+                    var textLen = await page.EvaluateAsync<int>("() => (document.body?.innerText || '').trim().length");
+                    visitedPages.Add(page.Url);
+
+                    bool backOk = false;
+                    try
+                    {
+                        await page.GoBackAsync(new PageGoBackOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 8000 });
+                        await page.WaitForTimeoutAsync(300);
+                        backOk = page.Url != link.Url || link.Url == srcUrl;
+                        await page.GoForwardAsync(new PageGoForwardOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 8000 });
+                        await page.WaitForTimeoutAsync(300);
+                    }
+                    catch { backOk = false; }
+
+                    var ok = status < 400 && textLen > 20;
+                    navChecks.Add(new AppFlowNavCheckDto(
+                        srcUrl, link.Url, link.Text, status, textLen, backOk,
+                        ok ? "Passed" : "Failed",
+                        ok ? $"Loaded ({status}, {textLen} chars)" : $"Blank or error page (HTTP {status}, {textLen} chars)"));
+
+                    if (!ok)
+                    {
+                        issues.Add(new AppFlowIssueDto(
+                            "Broken Navigation", status >= 400 ? "High" : "Medium", link.Url,
+                            link.Text, $"Navigate to {link.Url}",
+                            "Page renders content with HTTP < 400",
+                            $"HTTP {status}, rendered {textLen} chars",
+                            new[] { $"Open {srcUrl}", $"Click link '{link.Text}' ({link.Url})", "Observe blank or error response." }));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    navChecks.Add(new AppFlowNavCheckDto(srcUrl, link.Url, link.Text, 0, 0, false, "Failed", ex.Message));
+                    issues.Add(new AppFlowIssueDto(
+                        "Navigation Timeout / Error", "High", link.Url, link.Text,
+                        $"Navigate to {link.Url}", "Page loads cleanly", ex.Message,
+                        new[] { $"Open {srcUrl}", $"Click '{link.Text}'", $"Navigation failed: {ex.Message}" }));
+                }
+            }
+
+            await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15000 });
+            await page.WaitForTimeoutAsync(600);
+        }
+
+        // 2. Click Actions & Interactive Controls Audit
+        if (req.TestClicks)
+        {
+            var clickables = await page.EvaluateAsync<List<ClickCandidate>>(@"() => {
+                const out = [];
+                const els = Array.from(document.querySelectorAll('button, [role=""button""], [role=""tab""]'));
+                for (let i = 0; i < els.length; i++) {
+                    const el = els[i];
+                    const r = el.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0) continue;
+                    const txt = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+                    if (/logout|sign.?out|delete|remove|destroy|reset/i.test(txt)) continue;
+                    const idSel = el.id ? '#' + CSS.escape(el.id) : null;
+                    const disabled = el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+                    out.push({
+                        index: i,
+                        type: el.getAttribute('role') || el.tagName.toLowerCase(),
+                        text: (txt || 'Button #' + (i + 1)).slice(0, 60),
+                        selector: idSel || `${el.tagName.toLowerCase()}:nth-of-type(${i + 1})`,
+                        disabled
+                    });
+                }
+                return out;
+            }");
+
+            foreach (var c in clickables.Take(Math.Clamp(req.MaxClicksPerPage, 1, 25)))
+            {
+                if (ct.IsCancellationRequested) break;
+                var sw = Stopwatch.StartNew();
+                var beforeUrl = page.Url;
+                var beforeSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], .modal')?.innerHTML.length || 0)");
+                var beforeReq = reqCounter;
+                var beforeErr = errCounter;
+
+                if (c.Disabled)
+                {
+                    sw.Stop();
+                    clickChecks.Add(new AppFlowClickCheckDto(
+                        beforeUrl, c.Type, c.Text, c.Selector, "Verify disabled state",
+                        "Control is properly disabled", "Passed", false, false, 0, 0, sw.ElapsedMilliseconds));
+                    continue;
+                }
+
+                try
+                {
+                    var locator = page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
+                    await locator.ClickAsync(new LocatorClickOptions { Timeout = 3500 });
+                    await page.WaitForTimeoutAsync(450);
+                    sw.Stop();
+
+                    var afterUrl = page.Url;
+                    var afterSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], .modal')?.innerHTML.length || 0)");
+                    var urlChanged = !string.Equals(beforeUrl, afterUrl, StringComparison.OrdinalIgnoreCase);
+                    var domChanged = beforeSig != afterSig;
+                    var netCount = reqCounter - beforeReq;
+                    var httpErrs = errCounter - beforeErr;
+
+                    var worked = urlChanged || domChanged || netCount > 0;
+                    var status = httpErrs > 0 ? "Failed" : worked ? "Passed" : "Warning";
+                    var outcome = httpErrs > 0
+                        ? $"Triggered {httpErrs} HTTP error(s)"
+                        : worked
+                            ? $"Responded (url={urlChanged}, dom={domChanged}, net={netCount})"
+                            : "No visible UI, URL, or network response";
+
+                    clickChecks.Add(new AppFlowClickCheckDto(
+                        beforeUrl, c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
+                        outcome, status, urlChanged, domChanged, netCount, httpErrs, sw.ElapsedMilliseconds));
+
+                    if (httpErrs > 0)
+                    {
+                        issues.Add(new AppFlowIssueDto(
+                            "API Failure on Click", "High", beforeUrl, c.Text,
+                            $"Click '{c.Text}' ({c.Selector})", "Action succeeds without 4xx/5xx errors",
+                            outcome,
+                            new[] { $"Open {beforeUrl}", $"Click '{c.Text}'", "Observe HTTP >= 400 response in network tab." }));
+                    }
+                    else if (!worked)
+                    {
+                        issues.Add(new AppFlowIssueDto(
+                            "Dead / Unresponsive Control", "Medium", beforeUrl, c.Text,
+                            $"Click '{c.Text}' ({c.Selector})", "Click triggers navigation, UI state change, or API request",
+                            "Click produced no observable DOM, URL, or network change",
+                            new[] { $"Open {beforeUrl}", $"Click '{c.Text}'", "Observe no reaction." }));
+                    }
+
+                    if (urlChanged)
+                    {
+                        await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 12000 });
+                        await page.WaitForTimeoutAsync(400);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    sw.Stop();
+                    clickChecks.Add(new AppFlowClickCheckDto(
+                        beforeUrl, c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
+                        $"Click failed: {ex.Message}", "Warning", false, false, 0, 0, sw.ElapsedMilliseconds));
+                }
+            }
+        }
+
+        // 3. Responsive & UI Layout Audit (Desktop + Mobile)
+        if (req.TestResponsiveAndUi)
+        {
+            foreach (var vp in new[] { (Name: "Desktop 1440×900", W: 1440, H: 900), (Name: "Mobile 390×844", W: 390, H: 844) })
+            {
+                await page.SetViewportSizeAsync(vp.W, vp.H);
+                await page.WaitForTimeoutAsync(300);
+                var dims = await page.EvaluateAsync<ViewportDims>("() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })");
+                var overflow = dims.ScrollWidth > dims.InnerWidth + 2;
+                responsiveChecks.Add(new AppFlowResponsiveCheckDto(page.Url, vp.Name, dims.ScrollWidth, dims.InnerWidth, overflow, overflow ? "Failed" : "Passed"));
+                if (overflow)
+                {
+                    issues.Add(new AppFlowIssueDto(
+                        "UI Horizontal Overflow", "Low", page.Url, vp.Name,
+                        $"Resize viewport to {vp.Name}", "Content fits within viewport width",
+                        $"scrollWidth ({dims.ScrollWidth}px) exceeds innerWidth ({dims.InnerWidth}px)",
+                        new[] { $"Open {page.Url}", $"Set viewport to {vp.W}x{vp.H}", "Scroll horizontally and observe overflow." }));
+                }
+            }
+        }
+
+        // 4. Data Sync & Rendering Integrity Check
+        if (req.TestDataSync)
+        {
+            var badTokens = await page.EvaluateAsync<List<string>>(@"() => {
+                const txt = document.body?.innerText || '';
+                const hits = [];
+                if (/\bNaN\b/.test(txt)) hits.push('NaN value rendered');
+                if (/\[object Object\]/.test(txt)) hits.push('[object Object] rendered');
+                if (/\bundefined\b/.test(txt)) hits.push('undefined text rendered');
+                return hits;
+            }");
+
+            foreach (var hit in badTokens)
+            {
+                issues.Add(new AppFlowIssueDto(
+                    "Data Sync / Calculation Defect", "High", page.Url, "Page Content",
+                    "Inspect rendered cards and values", "All numeric/text bindings render valid data",
+                    hit,
+                    new[] { $"Open {page.Url}", $"Observe '{hit}' displayed in UI." }));
+            }
+        }
+
+        if (consoleErrors.Count > 0)
+        {
+            issues.Add(new AppFlowIssueDto(
+                "Console / Runtime JS Error", "High", page.Url, "Browser Console",
+                "Execute page flows", "Zero uncaught JS or console errors",
+                string.Join(" | ", consoleErrors.Take(3)),
+                new[] { $"Open {req.TargetUrl}", "Run click and navigation flows", "Check browser DevTools Console." }));
+        }
+
+        return new AppFlowAuditReportDto(
+            req.TargetUrl,
+            DateTime.UtcNow,
+            visitedPages.Count,
+            clickChecks.Count,
+            clickChecks.Count(c => c.Status == "Passed"),
+            clickChecks.Count(c => c.Status == "Warning"),
+            navChecks.Count(n => n.Status == "Passed"),
+            navChecks.Count(n => n.Status == "Failed"),
+            responsiveChecks.Count(r => r.HasHorizontalOverflow),
+            apiErrors.Count,
+            consoleErrors.Count,
+            issues,
+            clickChecks,
+            navChecks,
+            responsiveChecks);
+    }
+
+    private static async Task PerformPreLoginAsync(IPage page, PreLoginCredentials? preLogin, string targetUrl)
+    {
+        if (preLogin is null || string.IsNullOrWhiteSpace(preLogin.Username) || string.IsNullOrWhiteSpace(preLogin.Password))
+            return;
+        try
+        {
+            var loginUrl = string.IsNullOrWhiteSpace(preLogin.LoginUrl) ? targetUrl : preLogin.LoginUrl.Trim();
+            await page.GotoAsync(loginUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
+            await page.WaitForTimeoutAsync(800);
+
+            var pwdInput = page.Locator("input[type='password']").First;
+            if (await pwdInput.CountAsync() == 0) return;
+
+            var userInput = page.Locator("input[type='email'], input[name*='user' i], input[name*='email' i], input[type='text']").First;
+            if (await userInput.CountAsync() > 0)
+                await userInput.FillAsync(preLogin.Username.Trim());
+
+            await pwdInput.FillAsync(preLogin.Password);
+            var submitBtn = page.Locator("button[type='submit'], input[type='submit'], button:has-text('Sign in'), button:has-text('Log in'), button:has-text('Login')").First;
+            if (await submitBtn.CountAsync() > 0)
+                await submitBtn.ClickAsync();
+            else
+                await pwdInput.PressAsync("Enter");
+
+            await page.WaitForTimeoutAsync(1800);
+        }
+        catch { /* best effort */ }
+    }
+
+    private sealed record NavCandidate(string Text, string Url);
+    private sealed record ClickCandidate(int Index, string Type, string Text, string Selector, bool Disabled);
+    private sealed record ViewportDims(int ScrollWidth, int InnerWidth);
+}

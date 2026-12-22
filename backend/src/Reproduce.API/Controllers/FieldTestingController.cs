@@ -18,17 +18,20 @@ public class FieldTestingController : ControllerBase
     private readonly ICurrentUserService _currentUser;
     private readonly ITenantAuthorizationService _tenantAuth;
     private readonly IUniversalFieldTestingService _fieldTester;
+    private readonly IAppFlowAuditService _appAuditor;
 
     public FieldTestingController(
         IApplicationDbContext db,
         ICurrentUserService currentUser,
         ITenantAuthorizationService tenantAuth,
-        IUniversalFieldTestingService fieldTester)
+        IUniversalFieldTestingService fieldTester,
+        IAppFlowAuditService appAuditor)
     {
         _db = db;
         _currentUser = currentUser;
         _tenantAuth = tenantAuth;
         _fieldTester = fieldTester;
+        _appAuditor = appAuditor;
     }
 
     [HttpPost("discover")]
@@ -53,5 +56,17 @@ public class FieldTestingController : ControllerBase
 
         var result = await _fieldTester.RunUniversalFieldTestsAsync(project.OrganizationId, _currentUser.UserId!.Value, req, ct);
         return Ok(ApiResponse<object>.Ok(result));
+    }
+
+    [HttpPost("app-audit")]
+    public async Task<ActionResult<ApiResponse<AppFlowAuditReportDto>>> RunAppAudit(
+        [FromBody] RunAppFlowAuditRequest req, CancellationToken ct)
+    {
+        var project = await _db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == req.ProjectId, ct)
+                      ?? throw new NotFoundException("Project not found.");
+        await _tenantAuth.EnsureProjectAccessAsync(project.Id, OrganizationRole.Tester, ct);
+
+        var result = await _appAuditor.RunAppFlowAuditAsync(project.OrganizationId, req, ct);
+        return Ok(ApiResponse<AppFlowAuditReportDto>.Ok(result));
     }
 }

@@ -176,6 +176,15 @@ public class AuthAndTenantIsolationTests : IClassFixture<ApiFactory>
             confirmAuthorized = false
         });
         resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var auditResp = await _client.PostAsJsonAsync("/api/v1/field-testing/app-audit", new
+        {
+            projectId,
+            environmentId = envId,
+            targetUrl = "http://localhost:4200/register",
+            confirmAuthorized = false
+        });
+        auditResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]

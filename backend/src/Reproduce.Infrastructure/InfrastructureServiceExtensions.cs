@@ -47,6 +47,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IPlaywrightReplayService, PlaywrightReplayService>();
         services.AddScoped<IBreakerEngineService, BreakerEngineService>();
         services.AddScoped<IUniversalFieldTestingService, UniversalFieldTestingService>();
+        services.AddScoped<IAppFlowAuditService, AppFlowAuditService>();
         services.AddScoped<IQaVerificationService, QaVerificationService>();
 
         var signingKey = config["Jwt:SigningKey"] ?? "ReproduceDevFallbackSigningKey_ChangeInProduction_32Chars!";

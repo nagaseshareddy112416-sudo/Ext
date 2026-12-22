@@ -28,10 +28,15 @@ import {
   ],
   template: `
     <app-page-header
-      eyebrow="Universal Field Discovery &amp; Intelligent Input Engine"
-      title="Field Testing Studio"
-      subtitle="Auto-discover every form control, inspect constraints, and run boundary, length, and validation matrices safely">
+      eyebrow="Universal Field Discovery &amp; Full App Flow Engine"
+      title="Input &amp; App Flow Tester"
+      subtitle="Test form fields, every clickable button, navigation transitions, UI behavior, and data sync">
     </app-page-header>
+
+    <div class="studio-tabs">
+      <button type="button" class="stab" [class.active]="studioTab === 'fields'" (click)="studioTab = 'fields'">Field &amp; Input Testing</button>
+      <button type="button" class="stab" [class.active]="studioTab === 'audit'" (click)="studioTab = 'audit'">Full App &amp; Flow Audit</button>
+    </div>
 
     <div class="card">
       <div class="grid-4">
@@ -51,7 +56,7 @@ import {
           <label>Target Form URL</label>
           <input class="input" [(ngModel)]="targetUrl" placeholder="https://staging.example.com/form">
         </div>
-        <div>
+        <div *ngIf="studioTab === 'fields'">
           <label>Execution Mode</label>
           <select class="select" [(ngModel)]="mode">
             <option [ngValue]="1">Quick Scan</option>
@@ -62,6 +67,13 @@ import {
             <option [ngValue]="6">Validation Testing</option>
             <option [ngValue]="7">Stress Testing (up to 10,000)</option>
           </select>
+        </div>
+        <div *ngIf="studioTab === 'audit'">
+          <label>Max Pages / Clicks</label>
+          <div style="display:flex; gap:8px;">
+            <input class="input" type="number" min="1" max="12" [(ngModel)]="auditMaxPages" title="Max Pages">
+            <input class="input" type="number" min="1" max="25" [(ngModel)]="auditMaxClicks" title="Max Clicks Per Page">
+          </div>
         </div>
       </div>
 
@@ -89,20 +101,26 @@ import {
             <input type="checkbox" [(ngModel)]="confirmAuthorized">
             Authorized non-production target
           </label>
-          <label class="chk">
+          <label class="chk" *ngIf="studioTab === 'fields'">
             <input type="checkbox" [(ngModel)]="runCombinations">
             Test multi-field combinations
           </label>
+          <ng-container *ngIf="studioTab === 'audit'">
+            <label class="chk"><input type="checkbox" [(ngModel)]="auditClicks"> Click Actions &amp; Dead Controls</label>
+            <label class="chk"><input type="checkbox" [(ngModel)]="auditNav"> Navigation &amp; Back/Forward</label>
+            <label class="chk"><input type="checkbox" [(ngModel)]="auditUi"> Responsive &amp; Overflow</label>
+            <label class="chk"><input type="checkbox" [(ngModel)]="auditSync"> Data Sync &amp; JS/API Errors</label>
+          </ng-container>
           <label class="chk">
             <input type="checkbox" [(ngModel)]="usePreLogin">
             Requires Login (QA Test Account)
           </label>
-          <label class="chk" *ngIf="mode === 7">
+          <label class="chk" *ngIf="studioTab === 'fields' && mode === 7">
             <input type="checkbox" [(ngModel)]="confirmStressTest">
             Confirm stress payloads (5,000–10,000 chars)
           </label>
         </div>
-        <div class="btn-group">
+        <div class="btn-group" *ngIf="studioTab === 'fields'">
           <button class="btn btn-secondary" (click)="discoverFields()" [disabled]="discovering() || !environmentId || !targetUrl">
             {{ discovering() ? 'Scanning Page...' : '1. Discover Fields' }}
           </button>
@@ -110,8 +128,91 @@ import {
             {{ running() ? 'Testing Fields...' : '2. Run Field Tests' }}
           </button>
         </div>
+        <div class="btn-group" *ngIf="studioTab === 'audit'">
+          <button class="btn btn-primary" (click)="runAppAudit()" [disabled]="auditing() || !confirmAuthorized || !environmentId || !targetUrl">
+            {{ auditing() ? 'Auditing App Flows...' : 'Run Full App & Flow Audit' }}
+          </button>
+        </div>
       </div>
     </div>
+
+    <ng-container *ngIf="studioTab === 'audit'">
+      <div class="card" style="margin-top:16px;" *ngIf="auditing()">
+        <app-loading-skeleton variant="cards" [rows]="4"></app-loading-skeleton>
+        <app-loading-skeleton variant="table" [rows]="5" [height]="38"></app-loading-skeleton>
+      </div>
+
+      <div *ngIf="!auditing() && auditReport() as rep" style="margin-top:16px; display:flex; flex-direction:column; gap:16px;">
+        <div class="card">
+          <div class="sec-head">
+            <h3 class="section-heading">Full App Audit — {{ rep.targetUrl }}</h3>
+            <div class="badges-row">
+              <span class="badge info">Pages: {{ rep.pagesAudited }}</span>
+              <span class="badge accent">Clicks: {{ rep.clicksTested }}</span>
+              <span class="badge success">Working: {{ rep.workingActions }}</span>
+              <span class="badge" [ngClass]="rep.deadControls > 0 ? 'warning' : 'neutral'">Dead: {{ rep.deadControls }}</span>
+              <span class="badge success">Nav Passed: {{ rep.navChecksPassed }}</span>
+              <span class="badge" [ngClass]="rep.navChecksFailed > 0 ? 'error' : 'neutral'">Nav Failed: {{ rep.navChecksFailed }}</span>
+              <span class="badge" [ngClass]="rep.apiErrorsCount > 0 ? 'error' : 'neutral'">API Errors: {{ rep.apiErrorsCount }}</span>
+              <span class="badge" [ngClass]="rep.consoleErrorsCount > 0 ? 'error' : 'neutral'">JS Errors: {{ rep.consoleErrorsCount }}</span>
+            </div>
+          </div>
+
+          <h4 class="card-heading" style="margin:12px 0 8px;">Detected Issues ({{ rep.issues.length }})</h4>
+          <app-data-table *ngIf="rep.issues.length > 0">
+            <thead><tr><th>Category</th><th>Severity</th><th>Element / Page</th><th>Expected vs Actual</th><th>Reproduction Steps</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let iss of rep.issues">
+                <td><strong>{{ iss.category }}</strong></td>
+                <td><span class="badge" [ngClass]="iss.severity === 'High' || iss.severity === 'Critical' ? 'error' : 'warning'">{{ iss.severity }}</span></td>
+                <td><div>{{ iss.element }}</div><div class="mono muted">{{ iss.pageUrl }}</div></td>
+                <td><div><strong>Expected:</strong> {{ iss.expectedResult }}</div><div class="muted"><strong>Actual:</strong> {{ iss.actualResult }}</div></td>
+                <td class="mono muted">{{ iss.reproductionSteps.join(' → ') }}</td>
+              </tr>
+            </tbody>
+          </app-data-table>
+          <app-empty-state *ngIf="rep.issues.length === 0" title="No issues detected" description="All tested clicks, routes, responsive checks, and console logs passed cleanly."></app-empty-state>
+        </div>
+
+        <div class="card" *ngIf="rep.clickChecks.length > 0">
+          <h4 class="card-heading" style="margin-bottom:10px;">Click Actions Tested ({{ rep.clickChecks.length }})</h4>
+          <app-data-table>
+            <thead><tr><th>Element</th><th>Action</th><th>Outcome</th><th>URL Δ</th><th>DOM Δ</th><th>Net</th><th>Status</th><th>Time</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let c of rep.clickChecks">
+                <td><strong>{{ c.elementText }}</strong><div class="mono muted">{{ c.selector }}</div></td>
+                <td>{{ c.actionPerformed }}</td>
+                <td>{{ c.outcome }}</td>
+                <td>{{ c.urlChanged ? 'Yes' : 'No' }}</td>
+                <td>{{ c.domChanged ? 'Yes' : 'No' }}</td>
+                <td class="mono">{{ c.networkRequestsTriggered }}</td>
+                <td><span class="badge" [ngClass]="c.status === 'Passed' ? 'success' : c.status === 'Warning' ? 'warning' : 'error'">{{ c.status }}</span></td>
+                <td class="mono">{{ c.durationMs }}ms</td>
+              </tr>
+            </tbody>
+          </app-data-table>
+        </div>
+
+        <div class="card" *ngIf="rep.navChecks.length > 0">
+          <h4 class="card-heading" style="margin-bottom:10px;">Navigation &amp; Back/Forward Checks ({{ rep.navChecks.length }})</h4>
+          <app-data-table>
+            <thead><tr><th>Link</th><th>Target URL</th><th>HTTP</th><th>Back/Forward</th><th>Details</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let n of rep.navChecks">
+                <td><strong>{{ n.linkText }}</strong></td>
+                <td class="mono muted">{{ n.targetUrl }}</td>
+                <td class="mono">{{ n.httpStatus }}</td>
+                <td>{{ n.backForwardWorks ? 'Works' : 'Issue' }}</td>
+                <td>{{ n.details }}</td>
+                <td><span class="badge" [ngClass]="n.status === 'Passed' ? 'success' : 'error'">{{ n.status }}</span></td>
+              </tr>
+            </tbody>
+          </app-data-table>
+        </div>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="studioTab === 'fields'">
 
     <div class="studio-grid" [class.report-only]="discoveredFields().length === 0 && activeRun()" *ngIf="discoveredFields().length > 0 || activeRun()">
       <!-- Left Panel: Field Explorer -->
@@ -293,9 +394,13 @@ import {
       </app-data-table>
       <app-empty-state *ngIf="!loadingRuns() && pastRuns().length === 0" title="No saved test runs yet" description="Discover fields and run your first boundary matrix above."></app-empty-state>
     </div>
+    </ng-container>
   `,
   styles: [`
     .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .studio-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .stab { background: var(--surface-primary); border: 1px solid var(--border-default); color: var(--text-secondary); padding: 7px 14px; border-radius: var(--radius-xs); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .stab.active { background: var(--accent-primary-soft); border-color: var(--accent-primary); color: var(--accent-primary); }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .prelogin-box { padding: 12px; margin-bottom: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--accent-primary-soft); }
     .prelogin-note { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
@@ -361,7 +466,17 @@ export class BreakerTestingComponent implements OnInit {
   expandedField = signal<string | null>(null);
   discovering = signal(false);
   running = signal(false);
+  auditing = signal(false);
+  auditReport = signal<any>(null);
   loadingRuns = signal(false);
+
+  studioTab: 'fields' | 'audit' = 'fields';
+  auditClicks = true;
+  auditNav = true;
+  auditUi = true;
+  auditSync = true;
+  auditMaxPages = 6;
+  auditMaxClicks = 12;
 
   projectId = '';
   environmentId = '';
@@ -455,6 +570,34 @@ export class BreakerTestingComponent implements OnInit {
   }
   toggleExpand(name: string) {
     this.expandedField.set(this.expandedField() === name ? null : name);
+  }
+
+  runAppAudit() {
+    this.auditing.set(true);
+    this.auditReport.set(null);
+    this.http.post<ApiResponse<any>>(`${environment.apiUrl}/field-testing/app-audit`, {
+      projectId: this.projectId,
+      environmentId: this.environmentId,
+      targetUrl: this.targetUrl,
+      confirmAuthorized: this.confirmAuthorized,
+      testClicks: this.auditClicks,
+      testNavigation: this.auditNav,
+      testResponsiveAndUi: this.auditUi,
+      testDataSync: this.auditSync,
+      maxPages: this.auditMaxPages,
+      maxClicksPerPage: this.auditMaxClicks,
+      preLogin: this.buildPreLogin()
+    }).subscribe({
+      next: res => {
+        this.auditing.set(false);
+        this.auditReport.set(res.data);
+        this.notifs.pushToast('App Audit Complete', `${res.data.issues?.length || 0} issue(s) found across ${res.data.clicksTested} click checks`, res.data.issues?.length ? 'warning' : 'success');
+      },
+      error: err => {
+        this.auditing.set(false);
+        this.notifs.pushToast('App Audit Failed', err?.error?.message || 'Execution error', 'error');
+      }
+    });
   }
 
   runUniversalTests() {
