@@ -2,115 +2,238 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <title>KinetixQA — Side Panel</title>
+  <title>KinetixQA — Studio</title>
   <style>
     :root, :root[data-theme="dark"] {
-      --bg: #0C0D12; --sf: #151720; --el: #1A1D28; --el2: #202330; --ln: #292C39;
-      --ac: #8275FF; --ac-soft: rgba(130, 117, 255, 0.14);
-      --teal: #54D6CE; --ok: #35C98A; --wn: #F1B94F; --bad: #EF707C;
-      --ink: #F5F5FA; --mut: #9B9EAF; --mut2: #6F7385;
+      --bg: #090B10;
+      --bg-glow: radial-gradient(circle at 12% 0%, rgba(124, 108, 255, 0.16), transparent 52%), radial-gradient(circle at 92% 100%, rgba(45, 212, 191, 0.10), transparent 48%);
+      --sf: rgba(19, 22, 32, 0.92);
+      --el: #181C28;
+      --el2: #212638;
+      --ln: rgba(255, 255, 255, 0.08);
+      --ln-strong: rgba(255, 255, 255, 0.14);
+      --ac: #7C6CFF;
+      --ac-2: #5EEAD4;
+      --ac-soft: rgba(124, 108, 255, 0.14);
+      --teal: #2DD4BF;
+      --teal-soft: rgba(45, 212, 191, 0.12);
+      --ok: #34D399;
+      --wn: #FBBF24;
+      --bad: #FB7185;
+      --ink: #F8FAFC;
+      --mut: #94A3B8;
+      --mut2: #64748B;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
     }
     :root[data-theme="light"] {
-      --bg: #F6F7FA; --sf: #FFFFFF; --el: #F0F1F6; --el2: #E6E7ED; --ln: #E6E7ED;
-      --ac: #6558E8; --ac-soft: rgba(101, 88, 232, 0.1);
-      --teal: #0F9D96; --ok: #189D66; --wn: #C98212; --bad: #D94555;
-      --ink: #171923; --mut: #64697B; --mut2: #84899C;
+      --bg: #F3F5F9;
+      --bg-glow: radial-gradient(circle at 12% 0%, rgba(99, 102, 241, 0.10), transparent 55%), radial-gradient(circle at 92% 100%, rgba(13, 148, 136, 0.08), transparent 50%);
+      --sf: rgba(255, 255, 255, 0.96);
+      --el: #F1F5F9;
+      --el2: #E2E8F0;
+      --ln: rgba(15, 23, 42, 0.09);
+      --ln-strong: rgba(15, 23, 42, 0.16);
+      --ac: #5B4EE6;
+      --ac-2: #0D9488;
+      --ac-soft: rgba(91, 78, 230, 0.10);
+      --teal: #0D9488;
+      --teal-soft: rgba(13, 148, 136, 0.10);
+      --ok: #059669;
+      --wn: #D97706;
+      --bad: #E11D48;
+      --ink: #0F172A;
+      --mut: #475569;
+      --mut2: #64748B;
+      --shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font: 12.5px/1.45 Inter, "Segoe UI", sans-serif; padding: 12px; transition: background-color .2s, color .2s; }
-    .head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
-    .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; letter-spacing: 0.03em; }
-    .dot-logo { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: linear-gradient(135deg, var(--ac), var(--teal)); color: #fff; font-size: 11.5px; font-weight: 800; }
-    .card { background: var(--sf); border: 1px solid var(--ln); border-radius: 10px; padding: 11px; margin-bottom: 10px; }
-    .sec-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mut); margin-bottom: 6px; }
-    label { display: block; font-size: 11px; color: var(--mut); margin: 7px 0 3px; }
-    input, select, textarea { width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--ln); border-radius: 7px; padding: 6px 8px; font: inherit; }
-    input:focus, select:focus { outline: none; border-color: var(--ac); }
-    .btn { width: 100%; padding: 7px 10px; border-radius: 7px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; margin-top: 8px; transition: all .15s ease; }
-    .btn-sm { padding: 5px 8px; font-size: 11.5px; margin-top: 0; }
-    .btn-primary { background: var(--ac); color: #fff; }
-    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      color: var(--ink);
+      font: 12.5px/1.45 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      padding: 12px;
+      transition: background-color .2s, color .2s;
+    }
+
+    /* Header */
+    .head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; margin-bottom: 10px;
+      background: var(--sf); border: 1px solid var(--ln); border-radius: 12px;
+      backdrop-filter: blur(10px);
+    }
+    .brand { display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 12.5px; letter-spacing: 0.04em; }
+    .dot-logo {
+      width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--ac), var(--teal)); color: #fff;
+      font-size: 11.5px; font-weight: 800; box-shadow: 0 4px 12px rgba(124, 108, 255, 0.35);
+    }
+    .role-pill {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px;
+      background: var(--teal-soft); color: var(--teal); border: 1px solid rgba(45, 212, 191, 0.22);
+    }
+
+    /* Cards */
+    .card {
+      background: var(--sf); border: 1px solid var(--ln); border-radius: 12px;
+      padding: 12px; margin-bottom: 10px; box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .sec-title {
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--mut); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
+    }
+
+    /* Form Controls */
+    label { display: block; font-size: 11px; font-weight: 600; color: var(--mut); margin: 8px 0 4px; }
+    input, select, textarea {
+      width: 100%; background: var(--el); color: var(--ink);
+      border: 1px solid var(--ln); border-radius: 8px; padding: 7px 9px; font: inherit;
+      transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none; border-color: var(--ac); box-shadow: 0 0 0 3px var(--ac-soft);
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-2 label { margin-top: 2px; }
+
+    /* Buttons */
+    .btn {
+      width: 100%; padding: 8px 12px; border-radius: 9px; border: 1px solid transparent;
+      font: inherit; font-weight: 600; cursor: pointer; margin-top: 9px;
+      transition: transform .12s ease, filter .15s ease, border-color .15s ease, box-shadow .15s ease;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.985); }
+    .btn-sm { padding: 6px 9px; font-size: 11.5px; margin-top: 0; border-radius: 8px; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--ac), #6355F5); color: #fff;
+      box-shadow: 0 6px 18px rgba(124, 108, 255, 0.34);
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 8px 22px rgba(124, 108, 255, 0.44); }
     .btn-sec { background: var(--el); color: var(--ink); border-color: var(--ln); }
-    .btn-teal { background: rgba(84,214,206,0.14); color: var(--teal); border-color: rgba(84,214,206,0.28); }
-    .btn-danger { background: rgba(239,112,124,0.15); color: var(--bad); border-color: rgba(239,112,124,0.32); }
+    .btn-sec:hover:not(:disabled) { border-color: var(--ln-strong); background: var(--el2); }
+    .btn-teal { background: var(--teal-soft); color: var(--teal); border-color: rgba(45, 212, 191, 0.28); }
+    .btn-teal:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--teal); }
+    .btn-danger { background: rgba(251, 113, 133, 0.14); color: var(--bad); border-color: rgba(251, 113, 133, 0.32); }
+    .btn-danger:hover:not(:disabled) { background: rgba(251, 113, 133, 0.22); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; margin: 0 0 8px; }
-    .stat { background: var(--el); border: 1px solid var(--ln); border-radius: 8px; padding: 7px 4px; color: var(--ink); font: inherit; cursor: pointer; transition: border-color .15s, background .15s; }
-    .stat:hover { border-color: var(--mut2); }
+    .row { display: flex; gap: 7px; margin-top: 8px; }
+
+    /* Telemetry Stats */
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; text-align: center; margin: 0 0 9px; }
+    .stat {
+      position: relative; overflow: hidden;
+      background: var(--el); border: 1px solid var(--ln); border-radius: 10px;
+      padding: 8px 4px; color: var(--ink); font: inherit; cursor: pointer;
+      transition: border-color .15s, background .15s, transform .12s;
+    }
+    .stat::before {
+      content: ""; position: absolute; top: 0; left: 14%; right: 14%; height: 2px;
+      border-radius: 0 0 4px 4px; opacity: 0.45; background: var(--mut2); transition: opacity .15s;
+    }
+    #tabSteps::before { background: var(--ac); }
+    #tabRequests::before { background: var(--teal); }
+    #tabErrors::before { background: var(--bad); }
+    .stat:hover { border-color: var(--ln-strong); transform: translateY(-1px); }
     .stat.active { border-color: var(--ac); background: var(--ac-soft); }
-    .stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
-    .stat span { font-size: 10px; color: var(--mut); }
-    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-    .rec-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: rgba(239,112,124,0.15); color: var(--bad); }
+    .stat.active::before { opacity: 1; left: 0; right: 0; }
+    .stat b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .stat span { font-size: 10px; font-weight: 600; color: var(--mut); }
+
+    /* Recording Pill & Timeline */
+    @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.85); } }
+    .rec-pill {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700;
+      padding: 3px 8px; border-radius: 99px; background: rgba(251, 113, 133, 0.16);
+      color: var(--bad); border: 1px solid rgba(251, 113, 133, 0.3);
+    }
     .rec-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); animation: pulseDot 1.2s infinite; }
-    .row { display: flex; gap: 6px; margin-top: 8px; }
-    .timeline { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
-    .step-chip { background: var(--el); border: 1px solid var(--ln); border-radius: 6px; padding: 5px 8px; font-size: 11px; word-break: break-word; }
-    .msg { font-size: 11.5px; padding: 7px 9px; border-radius: 7px; margin-top: 8px; background: rgba(53,201,138,0.14); color: var(--ok); }
-    .msg.err { background: rgba(239,112,124,0.14); color: var(--bad); }
+    .timeline { max-height: 155px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; margin-top: 8px; padding-right: 2px; }
+    .step-chip {
+      background: var(--el); border: 1px solid var(--ln); border-left: 3px solid var(--ac);
+      border-radius: 7px; padding: 6px 8px; font-size: 11px; word-break: break-word;
+    }
+    .msg {
+      font-size: 11.5px; padding: 8px 10px; border-radius: 8px; margin-top: 8px;
+      background: rgba(52, 211, 153, 0.13); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.25);
+    }
+    .msg.err { background: rgba(251, 113, 133, 0.13); color: var(--bad); border-color: rgba(251, 113, 133, 0.28); }
     .link-btn { background: none; border: none; color: var(--mut); font-size: 11px; cursor: pointer; text-decoration: underline; }
-    .theme-sel { width: auto; padding: 2px 6px; font-size: 10.5px; border-radius: 6px; }
+    .theme-sel { width: auto; padding: 3px 6px; font-size: 10.5px; border-radius: 7px; background: var(--el); }
+
+    /* Profile Menu */
     .profile-wrap { position: relative; }
     .profile-btn {
-      display: none; align-items: center; gap: 6px; padding: 3px 8px 3px 4px;
+      display: none; align-items: center; gap: 6px; padding: 3px 8px 3px 3px;
       background: var(--el); color: var(--ink); border: 1px solid var(--ln);
       border-radius: 99px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
-      transition: border-color .15s, background .15s; max-width: 145px;
+      transition: border-color .15s, background .15s; max-width: 135px;
     }
     .profile-btn:hover { border-color: var(--ac); background: var(--el2); }
     .profile-av {
-      width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+      width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center;
       background: linear-gradient(135deg, var(--ac), var(--teal)); color: #fff;
-      font-size: 10px; font-weight: 700; flex-shrink: 0;
+      font-size: 10px; font-weight: 800; flex-shrink: 0;
     }
     .profile-name-short { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .profile-menu {
-      position: absolute; top: calc(100% + 6px); right: 0; width: 225px; z-index: 40;
-      background: var(--sf); border: 1px solid var(--ln); border-radius: 10px; padding: 10px;
-      box-shadow: 0 14px 32px rgba(0,0,0,0.42); display: none;
+      position: absolute; top: calc(100% + 8px); right: 0; width: 230px; z-index: 40;
+      background: var(--sf); border: 1px solid var(--ln-strong); border-radius: 12px; padding: 11px;
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.45); display: none; backdrop-filter: blur(14px);
     }
     .profile-menu.open { display: block; }
     .profile-meta { font-size: 11px; color: var(--mut); margin-top: 2px; word-break: break-all; }
-    .profile-divider { height: 1px; background: var(--ln); margin: 8px 0; }
-    .profile-kv { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-top: 4px; }
+    .profile-divider { height: 1px; background: var(--ln); margin: 9px 0; }
+    .profile-kv { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-top: 5px; }
     .profile-kv span { color: var(--mut); }
     .profile-kv b { color: var(--ink); font-weight: 600; }
-    .auth-3d-wrap { perspective: 900px; }
-    .auth-3d-card {
-      position: relative; overflow: hidden; border: 1px solid rgba(130,117,255,0.28);
-      box-shadow: 0 18px 42px rgba(0,0,0,0.36); transform-style: preserve-3d;
-      transition: transform .18s ease-out;
+
+    /* Auth Studio Card */
+    .auth-hero {
+      position: relative; overflow: hidden; border: 1px solid var(--ln-strong);
+      background: var(--sf);
     }
-    .auth-3d-card:hover { transform: rotateX(2deg) rotateY(-2deg) translateY(-2px); }
-    .auth-orb { position: absolute; width: 140px; height: 140px; border-radius: 50%; filter: blur(42px); opacity: 0.35; pointer-events: none; }
-    .auth-orb.a { top: -50px; right: -40px; background: var(--ac); }
-    .auth-orb.b { bottom: -55px; left: -45px; background: var(--teal); }
-    .mini-cube-wrap { position: absolute; top: 12px; right: 14px; width: 24px; height: 24px; perspective: 200px; opacity: 0.45; pointer-events: none; }
-    .mini-cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; animation: spinMini 10s linear infinite; }
-    .mf { position: absolute; width: 24px; height: 24px; border: 1px solid var(--ac); background: rgba(130,117,255,0.1); }
-    .mf.f1 { transform: translateZ(12px); } .mf.f2 { transform: rotateY(180deg) translateZ(12px); }
-    .mf.f3 { transform: rotateY(90deg) translateZ(12px); } .mf.f4 { transform: rotateY(-90deg) translateZ(12px); }
-    .mf.f5 { transform: rotateX(90deg) translateZ(12px); } .mf.f6 { transform: rotateX(-90deg) translateZ(12px); }
-    @keyframes spinMini { from { transform: rotateX(0) rotateY(0); } to { transform: rotateX(360deg) rotateY(360deg); } }
-    .auth-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; border-radius: 99px; background: var(--ac-soft); color: var(--ac); margin-bottom: 6px; }
+    .auth-hero::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--ac), var(--teal));
+    }
+    .auth-pill {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 9.5px; font-weight: 700;
+      letter-spacing: 0.08em; padding: 3px 9px; border-radius: 99px;
+      background: var(--ac-soft); color: var(--ac); margin-bottom: 8px;
+    }
     .auth-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); animation: pulseDot 1.4s infinite; }
-    .btn-3d-ext { background: linear-gradient(135deg, #6C5CE7, #8275FF); box-shadow: 0 6px 16px rgba(108,92,231,0.38); }
-    .btn-3d-ext:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 9px 20px rgba(108,92,231,0.5); }
+
     @keyframes extSpin { to { transform: rotate(360deg); } }
-    .ext-spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: extSpin .65s linear infinite; vertical-align: -2px; margin-right: 6px; }
+    .ext-spinner {
+      display: inline-block; width: 12px; height: 12px;
+      border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff;
+      border-radius: 50%; animation: extSpin .65s linear infinite; vertical-align: -2px; margin-right: 6px;
+    }
     @keyframes skelShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-    .skel { border-radius: 7px; height: 30px; margin-top: 8px; background: linear-gradient(90deg, var(--el) 25%, var(--el2) 50%, var(--el) 75%); background-size: 200% 100%; animation: skelShimmer 1.3s infinite; }
+    .skel {
+      border-radius: 8px; height: 32px; margin-top: 8px;
+      background: linear-gradient(90deg, var(--el) 25%, var(--el2) 50%, var(--el) 75%);
+      background-size: 200% 100%; animation: skelShimmer 1.3s infinite;
+    }
   </style>
 </head>
 <body>
   <div class="head">
-    <div class="brand"><div class="dot-logo">K</div> KINETIXQA <span id="roleBadge" class="step-chip" style="display:none; color:var(--teal); padding:2px 6px;"></span></div>
+    <div class="brand">
+      <div class="dot-logo">K</div>
+      <span>KINETIXQA</span>
+      <span id="roleBadge" class="role-pill" style="display:none;"></span>
+    </div>
     <div style="display:flex; align-items:center; gap:6px;">
-      <span id="recBadge" class="rec-pill" style="display:none;"><span class="rec-dot"></span> <span>Recording</span> <span id="timer">00:00</span></span>
+      <span id="recBadge" class="rec-pill" style="display:none;"><span class="rec-dot"></span> <span>REC</span> <span id="timer">00:00</span></span>
       <select id="themeSel" class="theme-sel" title="Theme">
         <option value="dark">Dark</option>
         <option value="light">Light</option>
-        <option value="system">System</option>
+        <option value="system">Auto</option>
       </select>
       <div class="profile-wrap">
         <button id="profileBtn" type="button" class="profile-btn" title="Account &amp; Profile">
@@ -120,7 +243,7 @@
         </button>
         <div id="profileMenu" class="profile-menu">
           <div style="display:flex; align-items:center; gap:8px;">
-            <span id="profileMenuAvatar" class="profile-av" style="width:28px; height:28px; font-size:11.5px;">U</span>
+            <span id="profileMenuAvatar" class="profile-av" style="width:30px; height:30px; font-size:12px;">U</span>
             <div style="min-width:0;">
               <div id="profileFullName" style="font-weight:700; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">User</div>
               <div id="profileEmail" class="profile-meta">—</div>
@@ -136,22 +259,19 @@
     </div>
   </div>
 
-  <div id="authCard" class="auth-3d-wrap">
-    <div class="card auth-3d-card">
-      <div class="auth-orb a"></div>
-      <div class="auth-orb b"></div>
-      <div class="mini-cube-wrap"><div class="mini-cube"><div class="mf f1"></div><div class="mf f2"></div><div class="mf f3"></div><div class="mf f4"></div><div class="mf f5"></div><div class="mf f6"></div></div></div>
-      <div class="auth-pill"><span class="auth-pill-dot"></span> LIVE SESSION ENGINE</div>
-      <div style="font-size:14.5px; font-weight:700; margin-bottom:2px;">Sign in to KinetixQA</div>
-      <div style="font-size:11px; color:var(--mut); margin-bottom:6px;">Record flows, test boundaries &amp; capture evidence</div>
-      <label>Email</label>
+  <div id="authCard">
+    <div class="card auth-hero">
+      <div class="auth-pill"><span class="auth-pill-dot"></span> LIVE QA STUDIO</div>
+      <div style="font-size:15.5px; font-weight:800; letter-spacing:-0.01em; margin-bottom:2px;">Sign in to KinetixQA</div>
+      <div style="font-size:11.5px; color:var(--mut); margin-bottom:10px;">Record user flows, test forms &amp; capture evidence</div>
+      <label>Work Email</label>
       <input id="email" type="email" autocomplete="off" placeholder="qa@company.com">
       <label>Password</label>
       <div class="row" style="margin-top:0; align-items:center;">
         <input id="password" type="password" autocomplete="new-password" placeholder="••••••••">
-        <button id="togglePwdBtn" type="button" class="btn btn-sec btn-sm" style="width:auto;">Show</button>
+        <button id="togglePwdBtn" type="button" class="btn btn-sec btn-sm" style="width:auto; min-width:52px;">Show</button>
       </div>
-      <button id="loginBtn" class="btn btn-primary btn-3d-ext">Sign In →</button>
+      <button id="loginBtn" class="btn btn-primary" style="margin-top:12px;">Sign In to Workspace →</button>
       <div id="authMsg" class="msg err" style="display:none;"></div>
     </div>
   </div>
@@ -163,48 +283,55 @@
     </div>
 
     <div class="card">
+      <div class="sec-title">Target Workspace</div>
       <div id="projectsSkeleton" style="display:none;">
         <div class="skel" style="height:14px; width:40%;"></div>
         <div class="skel"></div>
         <div class="skel"></div>
-        <div class="skel"></div>
       </div>
       <div id="projectsFields">
-        <label>Project</label>
-        <select id="projectSel"></select>
-        <label>Environment</label>
-        <select id="envSel"></select>
+        <div class="grid-2">
+          <div>
+            <label>Project</label>
+            <select id="projectSel"></select>
+          </div>
+          <div>
+            <label>Environment</label>
+            <select id="envSel"></select>
+          </div>
+        </div>
         <label>Session Title</label>
-        <input id="sessionTitle" placeholder="e.g. Employee creation apostrophe error">
+        <input id="sessionTitle" placeholder="e.g. Checkout boundary validation check">
       </div>
     </div>
 
     <div class="card">
-      <div class="sec-title">Fill Tools (Active Tab Form)</div>
+      <div class="sec-title">Smart Form Fillers</div>
       <div class="row" style="margin-top:0;">
-        <button id="fillRealBtn" class="btn btn-sec btn-sm">Fill Realistic Data</button>
-        <button id="fillTrickyBtn" class="btn btn-teal btn-sm">Fill Tricky Data</button>
+        <button id="fillRealBtn" class="btn btn-sec btn-sm">✦ Realistic Data</button>
+        <button id="fillTrickyBtn" class="btn btn-teal btn-sm">⚡ Tricky / Edge Data</button>
       </div>
       <div id="fillMsg" class="msg" style="display:none;"></div>
     </div>
 
     <div class="card">
+      <div class="sec-title">Session Telemetry</div>
       <div class="stats">
         <button type="button" id="tabSteps" class="stat active"><b id="stepCount">0</b><span>Steps</span></button>
         <button type="button" id="tabRequests" class="stat"><b id="netCount">0</b><span>Requests</span></button>
         <button type="button" id="tabErrors" class="stat"><b id="errCount">0</b><span>Errors</span></button>
       </div>
 
-      <button id="startBtn" class="btn btn-primary">Start Recording</button>
+      <button id="startBtn" class="btn btn-primary">● Start Recording</button>
       <div id="activeControls" style="display:none;">
         <div class="row">
           <button id="pauseBtn" class="btn btn-sec btn-sm">Pause</button>
-          <button id="shotBtn" class="btn btn-sec btn-sm">Screenshot</button>
-          <button id="stopBtn" class="btn btn-danger btn-sm">Stop Recording</button>
+          <button id="shotBtn" class="btn btn-sec btn-sm">📷 Shot</button>
+          <button id="stopBtn" class="btn btn-danger btn-sm">■ Stop</button>
         </div>
         <div class="row">
           <input id="manualNote" placeholder="Add manual step note...">
-          <button id="addStepBtn" class="btn btn-sec btn-sm" style="width:auto; white-space:nowrap;">+ Step</button>
+          <button id="addStepBtn" class="btn btn-sec btn-sm" style="width:auto; white-space:nowrap;">+ Note</button>
         </div>
       </div>
       <div id="recStatusMsg" class="msg" style="display:none;"></div>
@@ -216,14 +343,14 @@
     </div>
 
     <div class="card" id="reportCard" style="display:none;">
-      <div class="sec-title">Generate Bug Report</div>
+      <div class="sec-title">Submit Bug Report</div>
       <div id="noErrorNotice" class="msg" style="display:none;">
         No server/console errors detected (0 errors).
         <button id="forceReportBtn" type="button" class="link-btn" style="display:block; margin-top:4px; color:var(--ink);">Report UI / manual bug anyway</button>
       </div>
       <div id="errorPreview" class="timeline" style="display:none; margin-bottom:8px;"></div>
       <div id="reportFields">
-        <label>Bug Title (optional — auto-generated if blank)</label>
+        <label>Bug Title (optional)</label>
         <input id="bugTitle" placeholder="Auto-generated from failed call/error">
         <label>Assign To (optional)</label>
         <select id="assigneeSel"><option value="">Unassigned</option></select>
@@ -232,11 +359,11 @@
       <div id="statusMsg" class="msg" style="display:none;"></div>
     </div>
 
-    <div class="card">
-      <div class="sec-title">Quick Actions</div>
+    <div class="card" style="margin-bottom:0;">
+      <div class="sec-title">Quick Launch</div>
       <div class="row" style="margin-top:0;">
-        <button id="openDashBtn" class="btn btn-sec btn-sm">Open Dashboard</button>
-        <button id="openBreakerBtn" class="btn btn-teal btn-sm">Field Studio</button>
+        <button id="openDashBtn" class="btn btn-sec btn-sm">Open Dashboard ↗</button>
+        <button id="openBreakerBtn" class="btn btn-teal btn-sm">App &amp; Input Studio ↗</button>
       </div>
     </div>
   </div>

@@ -5,26 +5,48 @@
   <title>KinetixQA</title>
   <style>
     :root {
-      --bg-main: #0C0D12; --surface: #151720; --surface-2: #1A1D28; --border: #292C39;
-      --accent: #8275FF; --teal: #54D6CE; --text: #F5F5FA; --mut: #9B9EAF;
+      --bg: #090B10; --sf: #131620; --ln: rgba(255,255,255,0.09);
+      --ac: #7C6CFF; --teal: #2DD4BF; --ink: #F8FAFC; --mut: #94A3B8;
     }
     @media (prefers-color-scheme: light) {
-      :root { --bg-main: #F6F7FA; --surface: #FFFFFF; --surface-2: #F0F1F6; --border: #E6E7ED; --accent: #6558E8; --text: #171923; --mut: #64697B; }
+      :root { --bg: #F3F5F9; --sf: #FFFFFF; --ln: rgba(15,23,42,0.1); --ac: #5B4EE6; --teal: #0D9488; --ink: #0F172A; --mut: #475569; }
     }
-    body { width: 296px; margin: 0; padding: 14px; background: var(--bg-main); color: var(--text); font: 13px/1.45 Inter, "Segoe UI", sans-serif; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; letter-spacing: 0.04em; margin-bottom: 8px; }
-    .logo { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--teal)); color: #fff; font-size: 12px; font-weight: 800; }
-    p { margin: 0 0 12px; color: var(--mut); font-size: 12px; }
-    button { width: 100%; padding: 8px 12px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    body {
+      width: 304px; margin: 0; padding: 12px;
+      background: var(--bg); color: var(--ink);
+      font: 13px/1.45 "Inter", "Segoe UI", system-ui, sans-serif;
+    }
+    .card {
+      position: relative; overflow: hidden;
+      background: var(--sf); border: 1px solid var(--ln); border-radius: 12px; padding: 15px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.28);
+    }
+    .card::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--ac), var(--teal));
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13.5px; letter-spacing: 0.04em; margin-bottom: 8px; }
+    .logo {
+      width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--ac), var(--teal)); color: #fff; font-size: 12px; font-weight: 800;
+      box-shadow: 0 4px 12px rgba(124,108,255,0.35);
+    }
+    p { margin: 0 0 13px; color: var(--mut); font-size: 12px; }
+    button {
+      width: 100%; padding: 9px 12px; border: none; border-radius: 9px;
+      background: linear-gradient(135deg, var(--ac), #6355F5); color: #fff;
+      font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 6px 16px rgba(124,108,255,0.35); transition: filter .15s, transform .12s;
+    }
     button:hover { filter: brightness(1.08); }
+    button:active { transform: scale(0.985); }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="brand"><div class="logo">K</div> KINETIXQA</div>
-    <p>Open the side panel to record user flows, fill tricky form data, capture screenshots, and submit bug reports.</p>
-    <button id="openSidePanel">Open QA Side Panel</button>
+    <div class="brand"><div class="logo">K</div> KINETIXQA STUDIO</div>
+    <p>Open the QA side panel to record live flows, inject realistic or edge-case form data, and submit bug reports.</p>
+    <button id="openSidePanel">Open QA Side Panel →</button>
   </div>
   <script src="popup.js"></script>
 </body>
