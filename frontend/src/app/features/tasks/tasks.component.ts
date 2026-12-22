@@ -99,10 +99,41 @@ import { DataTableComponent, EmptyStateComponent, LoadingSkeletonComponent, Page
         </tbody>
       </app-data-table>
 
-      <app-empty-state *ngIf="!loading() && tasks().length === 0"
+      <app-empty-state *ngIf="!loading() && tasks().length === 0 && assignedBugs().length === 0"
         title="No testing tasks yet"
-        description="Assigned testing tasks for the selected project will appear here.">
+        description="Assigned testing tasks and assigned bugs for the selected project will appear here.">
       </app-empty-state>
+    </div>
+
+    <div class="card" *ngIf="!loading() && assignedBugs().length > 0" style="margin-top:16px;">
+      <h3 class="section-heading">Assigned Bugs ({{ assignedBugs().length }})</h3>
+      <app-data-table>
+        <thead>
+          <tr>
+            <th>Key</th>
+            <th>Bug Title</th>
+            <th>Project</th>
+            <th>Reported By</th>
+            <th>Recording</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let b of assignedBugs()">
+            <td><strong>{{ b.bugKey }}</strong></td>
+            <td>{{ b.title }}</td>
+            <td>{{ b.projectName }}</td>
+            <td>{{ b.reporterName || '—' }}</td>
+            <td>
+              <a *ngIf="b.sessionId" [routerLink]="['/sessions', b.sessionId]" class="btn btn-secondary btn-sm">▶ Play Recording</a>
+              <span *ngIf="!b.sessionId" class="muted">—</span>
+            </td>
+            <td>
+              <a [routerLink]="['/bugs', b.id]" class="btn btn-primary btn-sm">Open Issue</a>
+            </td>
+          </tr>
+        </tbody>
+      </app-data-table>
     </div>
   `,
   styles: [`
@@ -119,6 +150,7 @@ export class TasksComponent implements OnInit {
   private notifs = inject(NotificationService);
 
   tasks = signal<any[]>([]);
+  assignedBugs = signal<any[]>([]);
   members = signal<any[]>([]);
   sessions = signal<any[]>([]);
   loading = signal(false);
@@ -155,6 +187,10 @@ export class TasksComponent implements OnInit {
     this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/tasks`, { params }).subscribe({
       next: r => { this.loading.set(false); this.tasks.set(r.data || []); },
       error: () => this.loading.set(false)
+    });
+    const bugParams = params.set('assignedToMe', 'true');
+    this.http.get<ApiResponse<{ items: any[] }>>(`${environment.apiUrl}/bugs`, { params: bugParams }).subscribe({
+      next: r => this.assignedBugs.set(r.data?.items || [])
     });
     if (this.auth.hasPermission('task.assign')) {
       this.http.get<ApiResponse<any>>(`${environment.apiUrl}/sessions`, { params }).subscribe({
