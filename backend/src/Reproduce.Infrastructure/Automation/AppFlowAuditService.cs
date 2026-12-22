@@ -48,6 +48,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         var clickChecks = new List<AppFlowClickCheckDto>();
         var navChecks = new List<AppFlowNavCheckDto>();
         var responsiveChecks = new List<AppFlowResponsiveCheckDto>();
+        var formChecks = new List<AppFlowFormCheckDto>();
         var consoleErrors = new List<string>();
         var apiErrors = new List<string>();
 
@@ -217,6 +218,9 @@ public class AppFlowAuditService : IAppFlowAuditService
                             "Click produced no observable DOM, URL, or network change",
                             new[] { $"Open {beforeUrl}", $"Click '{c.Text}'", "Observe no reaction." }));
                     }
+
+                    // If clicking opened a dialog or form, test empty validation + realistic submit reactions
+                    await TestOpenFormAndReactionsAsync(page, c.Text, formChecks, issues, () => reqCounter, () => errCounter);
 
                     // Dismiss any opened modal/popover/Radix menu so subsequent clicks are not pointer-blocked
                     try
@@ -395,10 +399,12 @@ public class AppFlowAuditService : IAppFlowAuditService
             responsiveChecks.Count(r => r.HasHorizontalOverflow),
             apiErrors.Count,
             consoleErrors.Count,
+            formChecks.Count,
             issues,
             clickChecks,
             navChecks,
-            responsiveChecks);
+            responsiveChecks,
+            formChecks);
         }
         catch (AppException)
         {
@@ -411,6 +417,132 @@ public class AppFlowAuditService : IAppFlowAuditService
                 ?? ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim();
             throw new AppException($"App audit failed ({ex.GetType().Name}): {ex.Message}" + (frame is not null ? $" [{frame}]" : ""));
         }
+    }
+
+    private static async Task TestOpenFormAndReactionsAsync(
+        IPage page,
+        string triggerText,
+        List<AppFlowFormCheckDto> formChecks,
+        List<AppFlowIssueDto> issues,
+        Func<int> getReqCount,
+        Func<int> getErrCount)
+    {
+        try
+        {
+            var container = page.Locator("[role='dialog']:visible, .modal:visible").First;
+            var hasDialog = await container.CountAsync() > 0;
+            if (!hasDialog)
+            {
+                container = page.Locator("form:visible").First;
+                if (await container.CountAsync() == 0) return;
+                if (formChecks.Any(f => f.PageUrl == page.Url && f.FormTrigger == "In-Page Form")) return;
+                triggerText = $"{triggerText} (Form)";
+            }
+
+            var inputs = container.Locator("input:not([type='hidden']):not([disabled]):visible, textarea:not([disabled]):visible, select:not([disabled]):visible");
+            var fieldCount = await inputs.CountAsync();
+            if (fieldCount == 0) return;
+
+            var sw = Stopwatch.StartNew();
+            var submitBtn = container.Locator("button[type='submit']:visible, input[type='submit']:visible, button:has-text('Save'):visible, button:has-text('Create'):visible, button:has-text('Add'):visible, button:has-text('Submit'):visible").Last;
+            if (await submitBtn.CountAsync() == 0) return;
+
+            // 1. Empty submit reaction check
+            var beforeEmptyErrs = getErrCount();
+            var beforeEmptySig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('[aria-invalid=\"true\"], .error, .text-red-500, .text-destructive').length");
+            try { await submitBtn.ClickAsync(new LocatorClickOptions { Timeout = 3000 }); } catch { }
+            await page.WaitForTimeoutAsync(400);
+            var afterEmptySig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('[aria-invalid=\"true\"], .error, .text-red-500, .text-destructive').length");
+            var emptyHttpErrs = getErrCount() - beforeEmptyErrs;
+            var stillOpenAfterEmpty = hasDialog ? await page.Locator("[role='dialog']:visible, .modal:visible").CountAsync() > 0 : true;
+            var emptyReaction = emptyHttpErrs > 0
+                ? $"HTTP error ({emptyHttpErrs}) on empty submit"
+                : !stillOpenAfterEmpty
+                    ? "Closed without required validation"
+                    : beforeEmptySig != afterEmptySig
+                        ? "Validation feedback shown"
+                        : "Blocked / stayed open";
+
+            // 2. Fill realistic values and test submit reaction
+            for (int i = 0; i < Math.Min(fieldCount, 12); i++)
+            {
+                var el = inputs.Nth(i);
+                var tag = (await el.EvaluateAsync<string>("e => e.tagName.toLowerCase()")) ?? "input";
+                var type = (await el.GetAttributeAsync("type") ?? "text").ToLowerInvariant();
+                var nameHint = ((await el.GetAttributeAsync("name")) + " " + (await el.GetAttributeAsync("placeholder")) + " " + (await el.GetAttributeAsync("aria-label"))).ToLowerInvariant();
+
+                try
+                {
+                    if (tag == "select")
+                    {
+                        var val = await el.EvaluateAsync<string>("s => { const o = Array.from(s.options).find(x => x.value && !x.disabled); return o ? o.value : ''; }");
+                        if (!string.IsNullOrEmpty(val)) await el.SelectOptionAsync(val);
+                    }
+                    else if (type == "checkbox" || type == "radio")
+                    {
+                        await el.CheckAsync(new LocatorCheckOptions { Timeout = 1500 });
+                    }
+                    else if (type == "number" || nameHint.Contains("amount") || nameHint.Contains("balance") || nameHint.Contains("price") || nameHint.Contains("limit"))
+                    {
+                        await el.FillAsync("150");
+                    }
+                    else if (type == "email" || nameHint.Contains("email"))
+                    {
+                        await el.FillAsync("qa.audit@example.com");
+                    }
+                    else if (type == "date")
+                    {
+                        await el.FillAsync(DateTime.UtcNow.ToString("yyyy-MM-dd"));
+                    }
+                    else
+                    {
+                        await el.FillAsync("QA Audit Test");
+                    }
+                }
+                catch { /* skip readonly/custom controls */ }
+            }
+
+            var beforeReq = getReqCount();
+            var beforeErr = getErrCount();
+            var beforeValidSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
+            try { await submitBtn.ClickAsync(new LocatorClickOptions { Timeout = 4000 }); } catch { }
+            await page.WaitForTimeoutAsync(750);
+            sw.Stop();
+
+            var afterValidSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
+            var netTriggered = getReqCount() - beforeReq;
+            var httpErrs = getErrCount() - beforeErr;
+            var closedAfterValid = hasDialog && await page.Locator("[role='dialog']:visible, .modal:visible").CountAsync() == 0;
+            var domUpdated = beforeValidSig != afterValidSig;
+
+            var validReaction = httpErrs > 0
+                ? $"Failed with {httpErrs} HTTP error(s)"
+                : closedAfterValid
+                    ? $"Submitted & closed (net={netTriggered})"
+                    : domUpdated || netTriggered > 0
+                        ? $"Responded (dom={domUpdated}, net={netTriggered})"
+                        : "No observable reaction on submit";
+
+            var status = httpErrs > 0 ? "Failed" : (closedAfterValid || domUpdated || netTriggered > 0) ? "Passed" : "Warning";
+            formChecks.Add(new AppFlowFormCheckDto(
+                page.Url, triggerText, fieldCount, emptyReaction, validReaction, httpErrs, status, sw.ElapsedMilliseconds));
+
+            if (httpErrs > 0)
+            {
+                issues.Add(new AppFlowIssueDto(
+                    "Form Submission API Error", "High", page.Url, $"{triggerText} Form",
+                    $"Fill {fieldCount} field(s) and submit", "Form submits without 4xx/5xx errors", validReaction,
+                    new[] { $"Open {page.Url}", $"Click '{triggerText}'", "Fill form fields and submit", "Observe HTTP >= 400 error." }));
+            }
+            else if (status == "Warning")
+            {
+                issues.Add(new AppFlowIssueDto(
+                    "Unresponsive Form Submit", "Medium", page.Url, $"{triggerText} Form",
+                    $"Fill {fieldCount} field(s) and submit", "Form closes, updates UI, or sends API request", validReaction,
+                    new[] { $"Open {page.Url}", $"Click '{triggerText}'", "Fill fields and click Submit", "Observe no UI or network reaction." }));
+            }
+        }
+        catch { /* best effort form probe */ }
     }
 
     private static async Task<bool> PerformPreLoginAsync(IPage page, PreLoginCredentials? preLogin, string targetUrl)

@@ -129,6 +129,16 @@ public record AppFlowResponsiveCheckDto(
     bool HasHorizontalOverflow,
     string Status);
 
+public record AppFlowFormCheckDto(
+    string PageUrl,
+    string FormTrigger,
+    int FieldsDetected,
+    string EmptySubmitReaction,
+    string ValidSubmitReaction,
+    int HttpErrorCount,
+    string Status,
+    long DurationMs);
+
 public record AppFlowIssueDto(
     string Category,
     string Severity,
@@ -151,7 +161,9 @@ public record AppFlowAuditReportDto(
     int ResponsiveOverflowCount,
     int ApiErrorsCount,
     int ConsoleErrorsCount,
+    int FormsTested,
     IReadOnlyList<AppFlowIssueDto> Issues,
     IReadOnlyList<AppFlowClickCheckDto> ClickChecks,
     IReadOnlyList<AppFlowNavCheckDto> NavChecks,
-    IReadOnlyList<AppFlowResponsiveCheckDto> ResponsiveChecks);
+    IReadOnlyList<AppFlowResponsiveCheckDto> ResponsiveChecks,
+    IReadOnlyList<AppFlowFormCheckDto> FormChecks);

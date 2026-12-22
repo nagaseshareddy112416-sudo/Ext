@@ -149,6 +149,7 @@ import {
             <div class="badges-row">
               <span class="badge info">Pages: {{ rep.pagesAudited }}</span>
               <span class="badge accent">Clicks: {{ rep.clicksTested }}</span>
+              <span class="badge info">Forms: {{ rep.formsTested || 0 }}</span>
               <span class="badge success">Working: {{ rep.workingActions }}</span>
               <span class="badge" [ngClass]="rep.deadControls > 0 ? 'warning' : 'neutral'">Dead: {{ rep.deadControls }}</span>
               <span class="badge success">Nav Passed: {{ rep.navChecksPassed }}</span>
@@ -172,6 +173,24 @@ import {
             </tbody>
           </app-data-table>
           <app-empty-state *ngIf="rep.issues.length === 0" title="No issues detected" description="All tested clicks, routes, responsive checks, and console logs passed cleanly."></app-empty-state>
+        </div>
+
+        <div class="card" *ngIf="rep.formChecks?.length > 0">
+          <h4 class="card-heading" style="margin-bottom:10px;">Forms &amp; Reactions Tested ({{ rep.formChecks.length }})</h4>
+          <app-data-table>
+            <thead><tr><th>Form / Trigger</th><th>Fields</th><th>Empty Submit Reaction</th><th>Valid Submit Reaction</th><th>HTTP Errors</th><th>Status</th><th>Time</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let f of rep.formChecks">
+                <td><strong>{{ f.formTrigger }}</strong><div class="mono muted">{{ f.pageUrl }}</div></td>
+                <td class="mono">{{ f.fieldsDetected }}</td>
+                <td>{{ f.emptySubmitReaction }}</td>
+                <td>{{ f.validSubmitReaction }}</td>
+                <td class="mono">{{ f.httpErrorCount }}</td>
+                <td><span class="badge" [ngClass]="f.status === 'Passed' ? 'success' : f.status === 'Warning' ? 'warning' : 'error'">{{ f.status }}</span></td>
+                <td class="mono">{{ f.durationMs }}ms</td>
+              </tr>
+            </tbody>
+          </app-data-table>
         </div>
 
         <div class="card" *ngIf="rep.clickChecks.length > 0">
