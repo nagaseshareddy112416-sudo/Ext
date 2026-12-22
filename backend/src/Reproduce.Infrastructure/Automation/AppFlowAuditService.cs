@@ -80,10 +80,11 @@ public class AppFlowAuditService : IAppFlowAuditService
         page.Request += (_, _) => reqCounter++;
         page.Response += (_, resp) =>
         {
-            if (resp.Status >= 400 && !resp.Url.Contains("favicon.ico"))
+            var url = resp?.Url ?? string.Empty;
+            if (resp is not null && resp.Status >= 400 && !url.Contains("favicon.ico", StringComparison.OrdinalIgnoreCase))
             {
                 errCounter++;
-                apiErrors.Add($"{resp.Status} {resp.Request.Method} {resp.Url}");
+                apiErrors.Add($"{resp.Status} {resp.Request?.Method ?? "GET"} {url}");
             }
         };
         page.PageError += (_, msg) => consoleErrors.Add($"PageError: {msg}");
@@ -129,7 +130,7 @@ public class AppFlowAuditService : IAppFlowAuditService
                 return out.slice(0, 12);
             }");
 
-            foreach (var link in links.Take(Math.Clamp(req.MaxPages, 1, 12)))
+            foreach (var link in (links ?? new List<NavCandidate>()).Take(Math.Clamp(req.MaxPages, 1, 12)))
             {
                 if (ct.IsCancellationRequested) break;
                 var srcUrl = page.Url;
@@ -211,7 +212,7 @@ public class AppFlowAuditService : IAppFlowAuditService
                 return out;
             }");
 
-            foreach (var c in clickables.Take(Math.Clamp(req.MaxClicksPerPage, 1, 25)))
+            foreach (var c in (clickables ?? new List<ClickCandidate>()).Take(Math.Clamp(req.MaxClicksPerPage, 1, 25)))
             {
                 if (ct.IsCancellationRequested) break;
                 var sw = Stopwatch.StartNew();
@@ -299,7 +300,8 @@ public class AppFlowAuditService : IAppFlowAuditService
             {
                 await page.SetViewportSizeAsync(vp.W, vp.H);
                 await page.WaitForTimeoutAsync(300);
-                var dims = await page.EvaluateAsync<ViewportDims>("() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth })");
+                var dims = await page.EvaluateAsync<ViewportDims?>("() => ({ scrollWidth: document.documentElement?.scrollWidth || 0, innerWidth: window.innerWidth || 0 })")
+                    ?? new ViewportDims(vp.W, vp.W);
                 var overflow = dims.ScrollWidth > dims.InnerWidth + 2;
                 responsiveChecks.Add(new AppFlowResponsiveCheckDto(page.Url, vp.Name, dims.ScrollWidth, dims.InnerWidth, overflow, overflow ? "Failed" : "Passed"));
                 if (overflow)
@@ -325,7 +327,7 @@ public class AppFlowAuditService : IAppFlowAuditService
                 return hits;
             }");
 
-            foreach (var hit in badTokens)
+            foreach (var hit in badTokens ?? new List<string>())
             {
                 issues.Add(new AppFlowIssueDto(
                     "Data Sync / Calculation Defect", "High", page.Url, "Page Content",
@@ -368,7 +370,9 @@ public class AppFlowAuditService : IAppFlowAuditService
         catch (Exception ex)
         {
             _logger.LogError(ex, "AppFlowAudit failed for {TargetUrl}", req.TargetUrl);
-            throw new AppException($"App audit failed ({ex.GetType().Name}): {ex.Message}");
+            var frame = ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("AppFlowAuditService"))?.Trim()
+                ?? ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim();
+            throw new AppException($"App audit failed ({ex.GetType().Name}): {ex.Message}" + (frame is not null ? $" [{frame}]" : ""));
         }
     }
 
