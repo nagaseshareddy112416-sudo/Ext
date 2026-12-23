@@ -138,6 +138,9 @@ import {
 
     <ng-container *ngIf="studioTab === 'audit'">
       <div class="card" style="margin-top:16px;" *ngIf="auditing()">
+        <div style="font-size:13px; font-weight:600; color:var(--accent-primary); margin-bottom:10px;">
+          {{ auditProgress() || 'Starting full app audit...' }}
+        </div>
         <app-loading-skeleton variant="cards" [rows]="4"></app-loading-skeleton>
         <app-loading-skeleton variant="table" [rows]="5" [height]="38"></app-loading-skeleton>
       </div>
@@ -156,6 +159,7 @@ import {
               <span class="badge" [ngClass]="rep.navChecksFailed > 0 ? 'error' : 'neutral'">Nav Failed: {{ rep.navChecksFailed }}</span>
               <span class="badge" [ngClass]="rep.apiErrorsCount > 0 ? 'error' : 'neutral'">API Errors: {{ rep.apiErrorsCount }}</span>
               <span class="badge" [ngClass]="rep.consoleErrorsCount > 0 ? 'error' : 'neutral'">JS Errors: {{ rep.consoleErrorsCount }}</span>
+              <span class="badge" [ngClass]="rep.logoutTested ? 'success' : 'neutral'">Logout: {{ rep.logoutTested ? 'Tested' : 'Skipped' }}</span>
             </div>
           </div>
 
@@ -173,6 +177,22 @@ import {
             </tbody>
           </app-data-table>
           <app-empty-state *ngIf="rep.issues.length === 0" title="No issues detected" description="All tested clicks, routes, responsive checks, and console logs passed cleanly."></app-empty-state>
+        </div>
+
+        <div class="card" *ngIf="rep.syncChecks?.length > 0">
+          <h4 class="card-heading" style="margin-bottom:10px;">Cross-Page Data Sync Checks ({{ rep.syncChecks.length }})</h4>
+          <app-data-table>
+            <thead><tr><th>Flow</th><th>Before Snapshot</th><th>After Snapshot</th><th>Details</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let s of rep.syncChecks">
+                <td><strong>{{ s.actionPerformed }}</strong></td>
+                <td class="mono muted">{{ s.beforeSnapshot || '—' }}</td>
+                <td class="mono muted">{{ s.afterSnapshot || '—' }}</td>
+                <td>{{ s.details }}</td>
+                <td><span class="badge" [ngClass]="s.status === 'Passed' ? 'success' : 'warning'">{{ s.status }}</span></td>
+              </tr>
+            </tbody>
+          </app-data-table>
         </div>
 
         <div class="card" *ngIf="rep.formChecks?.length > 0">
@@ -486,7 +506,9 @@ export class BreakerTestingComponent implements OnInit {
   discovering = signal(false);
   running = signal(false);
   auditing = signal(false);
+  auditProgress = signal('');
   auditReport = signal<any>(null);
+  private auditPollTimer: any = null;
   loadingRuns = signal(false);
 
   studioTab: 'fields' | 'audit' = 'fields';
@@ -592,7 +614,9 @@ export class BreakerTestingComponent implements OnInit {
   }
 
   runAppAudit() {
+    if (this.auditPollTimer) { clearInterval(this.auditPollTimer); this.auditPollTimer = null; }
     this.auditing.set(true);
+    this.auditProgress.set('Starting background Playwright audit...');
     this.auditReport.set(null);
     this.http.post<ApiResponse<any>>(`${environment.apiUrl}/field-testing/app-audit`, {
       projectId: this.projectId,
@@ -608,9 +632,42 @@ export class BreakerTestingComponent implements OnInit {
       preLogin: this.buildPreLogin()
     }).subscribe({
       next: res => {
-        this.auditing.set(false);
-        this.auditReport.set(res.data);
-        this.notifs.pushToast('App Audit Complete', `${res.data.issues?.length || 0} issue(s) found across ${res.data.clicksTested} click checks`, res.data.issues?.length ? 'warning' : 'success');
+        const job = res.data;
+        if (job?.status === 'Completed' && job.report) {
+          this.finishAudit(job.report);
+          return;
+        }
+        this.auditProgress.set(job?.progressMessage || 'Auditing application flows...');
+        const jobId = job?.jobId;
+        if (!jobId) {
+          this.auditing.set(false);
+          this.notifs.pushToast('App Audit Failed', 'Missing audit job ID', 'error');
+          return;
+        }
+        this.auditPollTimer = setInterval(() => {
+          this.http.get<ApiResponse<any>>(`${environment.apiUrl}/field-testing/app-audit/${jobId}`).subscribe({
+            next: pollRes => {
+              const j = pollRes.data;
+              if (j?.progressMessage) this.auditProgress.set(j.progressMessage);
+              if (j?.status === 'Completed' && j.report) {
+                clearInterval(this.auditPollTimer);
+                this.auditPollTimer = null;
+                this.finishAudit(j.report);
+              } else if (j?.status === 'Failed') {
+                clearInterval(this.auditPollTimer);
+                this.auditPollTimer = null;
+                this.auditing.set(false);
+                this.notifs.pushToast('App Audit Failed', j.errorMessage || 'Audit failed', 'error');
+              }
+            },
+            error: pollErr => {
+              clearInterval(this.auditPollTimer);
+              this.auditPollTimer = null;
+              this.auditing.set(false);
+              this.notifs.pushToast('App Audit Failed', pollErr?.error?.message || 'Polling failed', 'error');
+            }
+          });
+        }, 2000);
       },
       error: err => {
         this.auditing.set(false);
@@ -621,6 +678,17 @@ export class BreakerTestingComponent implements OnInit {
         this.notifs.pushToast('App Audit Failed', msg, 'error');
       }
     });
+  }
+
+  private finishAudit(report: any) {
+    this.auditing.set(false);
+    this.auditProgress.set('');
+    this.auditReport.set(report);
+    this.notifs.pushToast(
+      'App Audit Complete',
+      `${report.issues?.length || 0} issue(s) found across ${report.clicksTested} click checks`,
+      report.issues?.length ? 'warning' : 'success'
+    );
   }
 
   runUniversalTests() {

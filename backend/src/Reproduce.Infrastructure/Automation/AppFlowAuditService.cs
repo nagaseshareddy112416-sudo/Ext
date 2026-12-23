@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -11,9 +12,80 @@ using Reproduce.Domain.Enums;
 
 namespace Reproduce.Infrastructure.Automation;
 
+public interface IAppFlowAuditJobStore
+{
+    Guid CreateJob(Guid organizationId, string initialProgress);
+    void UpdateProgress(Guid jobId, string message);
+    void CompleteJob(Guid jobId, AppFlowAuditReportDto report);
+    void FailJob(Guid jobId, string errorMessage);
+    AppFlowAuditJobDto? GetJob(Guid jobId, Guid organizationId);
+}
+
+public sealed class AppFlowAuditJobStore : IAppFlowAuditJobStore
+{
+    private sealed class Entry
+    {
+        public Guid OrganizationId { get; init; }
+        public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+        public string Status { get; set; } = "Running";
+        public string? ProgressMessage { get; set; }
+        public string? ErrorMessage { get; set; }
+        public AppFlowAuditReportDto? Report { get; set; }
+    }
+
+    private readonly ConcurrentDictionary<Guid, Entry> _jobs = new();
+
+    public Guid CreateJob(Guid organizationId, string initialProgress)
+    {
+        PruneOld();
+        var id = Guid.NewGuid();
+        _jobs[id] = new Entry { OrganizationId = organizationId, ProgressMessage = initialProgress };
+        return id;
+    }
+
+    public void UpdateProgress(Guid jobId, string message)
+    {
+        if (_jobs.TryGetValue(jobId, out var e)) e.ProgressMessage = message;
+    }
+
+    public void CompleteJob(Guid jobId, AppFlowAuditReportDto report)
+    {
+        if (_jobs.TryGetValue(jobId, out var e))
+        {
+            e.Status = "Completed";
+            e.ProgressMessage = "Audit complete";
+            e.Report = report;
+        }
+    }
+
+    public void FailJob(Guid jobId, string errorMessage)
+    {
+        if (_jobs.TryGetValue(jobId, out var e))
+        {
+            e.Status = "Failed";
+            e.ErrorMessage = errorMessage;
+        }
+    }
+
+    public AppFlowAuditJobDto? GetJob(Guid jobId, Guid organizationId)
+    {
+        if (!_jobs.TryGetValue(jobId, out var e) || e.OrganizationId != organizationId) return null;
+        return new AppFlowAuditJobDto(jobId, e.Status, e.ProgressMessage, e.ErrorMessage, e.Report);
+    }
+
+    private void PruneOld()
+    {
+        var cutoff = DateTime.UtcNow.AddHours(-1);
+        foreach (var kv in _jobs)
+        {
+            if (kv.Value.CreatedAt < cutoff) _jobs.TryRemove(kv.Key, out _);
+        }
+    }
+}
+
 public interface IAppFlowAuditService
 {
-    Task<AppFlowAuditReportDto> RunAppFlowAuditAsync(Guid organizationId, RunAppFlowAuditRequest req, CancellationToken ct = default);
+    Task<AppFlowAuditReportDto> RunAppFlowAuditAsync(Guid organizationId, RunAppFlowAuditRequest req, CancellationToken ct = default, Action<string>? onProgress = null);
 }
 
 public class AppFlowAuditService : IAppFlowAuditService
@@ -30,7 +102,8 @@ public class AppFlowAuditService : IAppFlowAuditService
     public async Task<AppFlowAuditReportDto> RunAppFlowAuditAsync(
         Guid organizationId,
         RunAppFlowAuditRequest req,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<string>? onProgress = null)
     {
         if (!req.ConfirmAuthorized)
             throw new AppException("Explicit authorization confirmation is required before running an application flow audit.");
@@ -50,6 +123,7 @@ public class AppFlowAuditService : IAppFlowAuditService
         var navChecks = new List<AppFlowNavCheckDto>();
         var responsiveChecks = new List<AppFlowResponsiveCheckDto>();
         var formChecks = new List<AppFlowFormCheckDto>();
+        var syncChecks = new List<AppFlowSyncCheckDto>();
         var consoleErrors = new List<string>();
         var apiErrors = new List<string>();
 
@@ -128,12 +202,14 @@ public class AppFlowAuditService : IAppFlowAuditService
         var visitedPages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { page.Url };
         int viewsAudited = 1;
         var testedControlKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var auditDeadline = DateTime.UtcNow.AddSeconds(40);
+        var auditDeadline = DateTime.UtcNow.AddSeconds(170);
+        var initialKpiSnapshot = req.TestDataSync ? await CaptureKpiSnapshotAsync(page) : string.Empty;
 
         // 1. Multi-View Click Actions & Forms Audit (audits landing view + every sidebar/nav view inside the SPA)
         if (req.TestClicks)
         {
-            var landingDeadline = DateTime.UtcNow.AddSeconds(14);
+            onProgress?.Invoke("Auditing landing view controls & forms...");
+            var landingDeadline = DateTime.UtcNow.AddSeconds(45);
             await AuditCurrentViewControlsAsync(
                 page, "Landing", Math.Clamp(req.MaxClicksPerPage, 1, 25),
                 excludeSidebarNav: true, testedControlKeys, clickChecks, formChecks, issues,
@@ -162,6 +238,7 @@ public class AppFlowAuditService : IAppFlowAuditService
             foreach (var nb in navButtons.Take(Math.Clamp(req.MaxPages, 1, 12)))
             {
                 if (ct.IsCancellationRequested || DateTime.UtcNow >= auditDeadline) break;
+                onProgress?.Invoke($"Auditing view: {nb.Text}...");
                 var sw = Stopwatch.StartNew();
                 var beforeUrl = page.Url;
                 var beforeSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length");
@@ -303,9 +380,38 @@ public class AppFlowAuditService : IAppFlowAuditService
             }
         }
 
-        // 4. Data Sync & Rendering Integrity Check
+        // 4. Data Sync & Rendering Integrity Check (including cross-page KPI sync if forms were submitted)
         if (req.TestDataSync)
         {
+            onProgress?.Invoke("Verifying cross-page data sync & rendering...");
+            if (formChecks.Any(f => f.Status == "Passed"))
+            {
+                try
+                {
+                    var homeNav = page.Locator("aside button, nav button, [class*='sidebar' i] button, [role='navigation'] button").First;
+                    if (await homeNav.CountAsync() > 0 && await homeNav.IsVisibleAsync())
+                    {
+                        await homeNav.ClickAsync(new LocatorClickOptions { Timeout = 3000 });
+                        await page.WaitForTimeoutAsync(500);
+                    }
+                    else
+                    {
+                        await page.GotoAsync(req.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 10000 });
+                        await page.WaitForTimeoutAsync(500);
+                    }
+                    var afterKpiSnapshot = await CaptureKpiSnapshotAsync(page);
+                    var synced = !string.IsNullOrEmpty(initialKpiSnapshot) && initialKpiSnapshot != afterKpiSnapshot;
+                    syncChecks.Add(new AppFlowSyncCheckDto(
+                        "Form Submit → Overview / Dashboard Sync",
+                        initialKpiSnapshot,
+                        afterKpiSnapshot,
+                        synced,
+                        synced ? "Passed" : "Warning",
+                        synced ? "Dashboard/Overview metrics updated after form submission" : "Dashboard metrics unchanged after form submission"));
+                }
+                catch { /* best effort cross-page sync check */ }
+            }
+
             var badTokens = await page.EvaluateAsync<List<string>>(@"() => {
                 const txt = document.body?.innerText || '';
                 const hits = [];
@@ -334,6 +440,14 @@ public class AppFlowAuditService : IAppFlowAuditService
                 new[] { $"Open {req.TargetUrl}", "Run click and navigation flows", "Check browser DevTools Console." }));
         }
 
+        // 5. Safe Final Logout Check (only run at the very end when PreLogin was used)
+        bool logoutTested = false;
+        if (loggedIn && DateTime.UtcNow < auditDeadline)
+        {
+            onProgress?.Invoke("Testing final sign-out flow...");
+            logoutTested = await TestFinalLogoutAsync(page, clickChecks);
+        }
+
         return new AppFlowAuditReportDto(
             req.TargetUrl,
             DateTime.UtcNow,
@@ -347,11 +461,13 @@ public class AppFlowAuditService : IAppFlowAuditService
             apiErrors.Count,
             consoleErrors.Count,
             formChecks.Count,
+            logoutTested,
             issues,
             clickChecks,
             navChecks,
             responsiveChecks,
-            formChecks);
+            formChecks,
+            syncChecks);
         }
         catch (AppException)
         {
@@ -394,7 +510,8 @@ public class AppFlowAuditService : IAppFlowAuditService
                 const disabled = el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
                 const isActive = el.getAttribute('aria-current') === 'page'
                     || el.getAttribute('aria-selected') === 'true'
-                    || el.getAttribute('data-state') === 'active';
+                    || el.getAttribute('data-state') === 'active'
+                    || el.classList.contains('active');
                 out.push({
                     index: i,
                     type: el.getAttribute('role') || el.tagName.toLowerCase(),
@@ -496,7 +613,13 @@ public class AppFlowAuditService : IAppFlowAuditService
                     if (hasOverlay)
                     {
                         await page.Keyboard.PressAsync("Escape");
-                        await page.WaitForTimeoutAsync(180);
+                        await page.WaitForTimeoutAsync(150);
+                    }
+                    else if (domChanged && !urlChanged)
+                    {
+                        // Dismiss custom Angular/React header dropdowns that close on outside click
+                        await page.Mouse.ClickAsync(2, 2);
+                        await page.WaitForTimeoutAsync(100);
                     }
                 }
                 catch { /* best effort */ }
@@ -667,6 +790,58 @@ public class AppFlowAuditService : IAppFlowAuditService
             }
         }
         catch { /* best effort form probe */ }
+    }
+
+    private static async Task<string> CaptureKpiSnapshotAsync(IPage page)
+    {
+        try
+        {
+            var snap = await page.EvaluateAsync<string>(@"() => {
+                const nums = [];
+                for (const el of Array.from(document.querySelectorAll('h1,h2,h3,[class*=""stat"" i],[class*=""kpi"" i],[class*=""card"" i] strong,[class*=""card"" i] b'))) {
+                    const t = (el.innerText || '').replace(/\s+/g, ' ').trim();
+                    if (t && /\d/.test(t) && t.length <= 40) nums.push(t);
+                }
+                return nums.slice(0, 8).join(' | ');
+            }");
+            return snap ?? string.Empty;
+        }
+        catch { return string.Empty; }
+    }
+
+    private static async Task<bool> TestFinalLogoutAsync(IPage page, List<AppFlowClickCheckDto> clickChecks)
+    {
+        try
+        {
+            var signOutBtn = page.Locator("button:has-text('Sign out'):visible, button:has-text('Log out'):visible, button:has-text('Logout'):visible").First;
+            if (await signOutBtn.CountAsync() == 0)
+            {
+                var profileTrigger = page.Locator("header button:visible, [class*='profile' i] button:visible").Last;
+                if (await profileTrigger.CountAsync() > 0)
+                {
+                    await profileTrigger.ClickAsync(new LocatorClickOptions { Timeout = 2500 });
+                    await page.WaitForTimeoutAsync(250);
+                }
+                signOutBtn = page.Locator("button:has-text('Sign out'):visible, button:has-text('Log out'):visible, button:has-text('Logout'):visible").First;
+            }
+            if (await signOutBtn.CountAsync() == 0) return false;
+
+            var sw = Stopwatch.StartNew();
+            var beforeUrl = page.Url;
+            await signOutBtn.ClickAsync(new LocatorClickOptions { Timeout = 3000 });
+            await page.WaitForTimeoutAsync(800);
+            sw.Stop();
+
+            var hasPwd = await page.Locator("input[type='password']:visible").CountAsync() > 0;
+            var urlChanged = !string.Equals(beforeUrl, page.Url, StringComparison.OrdinalIgnoreCase);
+            var ok = hasPwd || urlChanged || page.Url.Contains("login", StringComparison.OrdinalIgnoreCase);
+            clickChecks.Add(new AppFlowClickCheckDto(
+                beforeUrl, "button", "Sign out (Final Check)", "button:sign-out", "Click 'Sign out'",
+                ok ? "Session cleared & returned to login" : "Sign out clicked (no login redirect detected)",
+                ok ? "Passed" : "Warning", urlChanged, hasPwd, 1, 0, sw.ElapsedMilliseconds));
+            return true;
+        }
+        catch { return false; }
     }
 
     private static async Task<bool> PerformPreLoginAsync(IPage page, PreLoginCredentials? preLogin, string targetUrl)

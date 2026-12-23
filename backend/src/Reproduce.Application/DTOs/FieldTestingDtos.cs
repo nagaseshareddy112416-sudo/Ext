@@ -139,6 +139,14 @@ public record AppFlowFormCheckDto(
     string Status,
     long DurationMs);
 
+public record AppFlowSyncCheckDto(
+    string ActionPerformed,
+    string BeforeSnapshot,
+    string AfterSnapshot,
+    bool Synced,
+    string Status,
+    string Details);
+
 public record AppFlowIssueDto(
     string Category,
     string Severity,
@@ -162,8 +170,17 @@ public record AppFlowAuditReportDto(
     int ApiErrorsCount,
     int ConsoleErrorsCount,
     int FormsTested,
+    bool LogoutTested,
     IReadOnlyList<AppFlowIssueDto> Issues,
     IReadOnlyList<AppFlowClickCheckDto> ClickChecks,
     IReadOnlyList<AppFlowNavCheckDto> NavChecks,
     IReadOnlyList<AppFlowResponsiveCheckDto> ResponsiveChecks,
-    IReadOnlyList<AppFlowFormCheckDto> FormChecks);
+    IReadOnlyList<AppFlowFormCheckDto> FormChecks,
+    IReadOnlyList<AppFlowSyncCheckDto> SyncChecks);
+
+public record AppFlowAuditJobDto(
+    Guid JobId,
+    string Status,
+    string? ProgressMessage,
+    string? ErrorMessage,
+    AppFlowAuditReportDto? Report);
