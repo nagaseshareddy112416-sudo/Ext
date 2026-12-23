@@ -31,7 +31,7 @@ import { ToastNotificationComponent } from '../shared/ui';
             <div class="gate-badge" [class.bad]="auth.orgStatus() === 3 || auth.orgStatus() === 4">
               {{ auth.orgStatus() === 1 ? 'Pending Approval' : auth.orgStatus() === 3 ? 'Organization Suspended' : 'Registration Rejected' }}
             </div>
-            <h2>{{ auth.activeOrg()?.name || 'Your Organization' }}</h2>
+            <h2>{{ auth.activeOrg().name || 'Your Organization' }}</h2>
             <p *ngIf="auth.orgStatus() === 1">
               Your organization registration has been submitted and is waiting for Super Admin approval. Once approved, you will have full access to your workspace.
             </p>
@@ -39,7 +39,7 @@ import { ToastNotificationComponent } from '../shared/ui';
               This organization has been suspended by a Super Admin. Contact platform support for assistance.
             </p>
             <p *ngIf="auth.orgStatus() === 4">
-              {{ auth.activeOrg()?.rejectionReason || 'Your organization registration was rejected by a Super Admin.' }}
+              {{ auth.activeOrg().rejectionReason || 'Your organization registration was rejected by a Super Admin.' }}
             </p>
             <div style="display:flex; gap:10px; margin-top:16px;">
               <button type="button" class="btn btn-primary btn-sm" (click)="auth.refreshMe().subscribe()">Check Status</button>

@@ -539,18 +539,19 @@ public class AppFlowAuditService : IAppFlowAuditService
             var beforeReq = getReqCount();
             var beforeErr = getErrCount();
 
+            var elementText = c.Text ?? string.Empty;
             if (c.Disabled)
             {
                 sw.Stop();
                 clickChecks.Add(new AppFlowClickCheckDto(
-                    $"{beforeUrl} [{viewLabel}]", c.Type, c.Text, c.Selector, "Verify disabled state",
+                    $"{beforeUrl} [{viewLabel}]", c.Type, elementText, c.Selector, "Verify disabled state",
                     "Control is properly disabled", "Passed", false, false, 0, 0, sw.ElapsedMilliseconds));
                 continue;
             }
 
             try
             {
-                var safeText = Regex.Replace(c.Text ?? string.Empty, @"\s+", " ").Trim().Replace("\"", "\\\"");
+                var safeText = Regex.Replace(elementText, @"\s+", " ").Trim().Replace("\"", "\\\"");
                 var locator = !string.IsNullOrEmpty(c.Selector) && c.Selector.StartsWith("#")
                     ? page.Locator(c.Selector).First
                     : !string.IsNullOrEmpty(safeText)
@@ -582,24 +583,24 @@ public class AppFlowAuditService : IAppFlowAuditService
                             : "No visible UI, URL, or network response";
 
                 clickChecks.Add(new AppFlowClickCheckDto(
-                    $"{beforeUrl} [{viewLabel}]", c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
+                    $"{beforeUrl} [{viewLabel}]", c.Type, elementText, c.Selector, $"Click '{elementText}'",
                     outcome, status, urlChanged, domChanged, netCount, httpErrs, sw.ElapsedMilliseconds));
 
                 if (httpErrs > 0)
                 {
                     issues.Add(new AppFlowIssueDto(
-                        "API Failure on Click", "High", $"{beforeUrl} [{viewLabel}]", c.Text,
-                        $"Click '{c.Text}' ({c.Selector})", "Action succeeds without 4xx/5xx errors",
+                        "API Failure on Click", "High", $"{beforeUrl} [{viewLabel}]", elementText,
+                        $"Click '{elementText}' ({c.Selector})", "Action succeeds without 4xx/5xx errors",
                         outcome,
-                        new[] { $"Open {viewLabel}", $"Click '{c.Text}'", "Observe HTTP >= 400 response in network tab." }));
+                        new[] { $"Open {viewLabel}", $"Click '{elementText}'", "Observe HTTP >= 400 response in network tab." }));
                 }
                 else if (!worked && !c.IsActive)
                 {
                     issues.Add(new AppFlowIssueDto(
-                        "Dead / Unresponsive Control", "Medium", $"{beforeUrl} [{viewLabel}]", c.Text,
-                        $"Click '{c.Text}' ({c.Selector})", "Click triggers navigation, UI state change, or API request",
+                        "Dead / Unresponsive Control", "Medium", $"{beforeUrl} [{viewLabel}]", elementText,
+                        $"Click '{elementText}' ({c.Selector})", "Click triggers navigation, UI state change, or API request",
                         "Click produced no observable DOM, URL, or network change",
-                        new[] { $"Open {viewLabel}", $"Click '{c.Text}'", "Observe no reaction." }));
+                        new[] { $"Open {viewLabel}", $"Click '{elementText}'", "Observe no reaction." }));
                 }
 
                 await TestOpenFormAndReactionsAsync(page, $"{viewLabel}: {c.Text}", formChecks, issues, getReqCount, getErrCount);
@@ -638,7 +639,7 @@ public class AppFlowAuditService : IAppFlowAuditService
             {
                 sw.Stop();
                 clickChecks.Add(new AppFlowClickCheckDto(
-                    $"{beforeUrl} [{viewLabel}]", c.Type, c.Text, c.Selector, $"Click '{c.Text}'",
+                    $"{beforeUrl} [{viewLabel}]", c.Type, elementText, c.Selector, $"Click '{elementText}'",
                     $"Click failed: {ex.Message}", "Warning", false, false, 0, 0, sw.ElapsedMilliseconds));
             }
         }
