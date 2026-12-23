@@ -226,17 +226,21 @@ public class AnalyticsController : ControllerBase
             }));
         }
 
-        // Employee / Tester
+        // Employee / Tester / Developer
         var myTasks = await taskQuery.Where(t => t.AssignedToUserId == userId).Select(t => t.Status).ToListAsync(ct);
+        var assignedBugs = await bugQuery.Where(b => b.AssigneeId == userId).Select(b => b.Status).ToListAsync(ct);
         var myBugs = await bugQuery.Where(b => b.ReporterId == userId).Select(b => b.Status).ToListAsync(ct);
         var mySessions = await sessionQuery.Where(s => s.UserId == userId).CountAsync(ct);
+
+        var completedAssignedBugs = assignedBugs.Count(s => s == BugStatus.Fixed || s == BugStatus.Verified || s == BugStatus.Closed);
+        var pendingAssignedBugs = assignedBugs.Count - completedAssignedBugs;
 
         return Ok(ApiResponse<object>.Ok(new
         {
             roleKey = "tester",
-            myAssignedTasks = myTasks.Count,
-            completedTasks = myTasks.Count(s => s == TestingTaskStatus.Completed),
-            pendingTasks = myTasks.Count(s => s != TestingTaskStatus.Completed),
+            myAssignedTasks = myTasks.Count + assignedBugs.Count,
+            completedTasks = myTasks.Count(s => s == TestingTaskStatus.Completed) + completedAssignedBugs,
+            pendingTasks = myTasks.Count(s => s != TestingTaskStatus.Completed) + pendingAssignedBugs,
             myBugReports = myBugs.Count,
             bugsUnderReview = myBugs.Count(s => s == BugStatus.ReadyForVerification || s == BugStatus.New || s == BugStatus.Assigned),
             approvedBugs = myBugs.Count(s => s == BugStatus.Verified || s == BugStatus.Fixed || s == BugStatus.Closed),
