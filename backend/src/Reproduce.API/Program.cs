@@ -110,6 +110,9 @@ builder.Services.AddCors(options =>
                      Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
                      uri.Scheme == Uri.UriSchemeHttps &&
                      uri.Host.EndsWith(o["https://*".Length..], StringComparison.OrdinalIgnoreCase))) ||
+                (Uri.TryCreate(origin, UriKind.Absolute, out var vercelUri) &&
+                 vercelUri.Scheme == Uri.UriSchemeHttps &&
+                 vercelUri.Host.EndsWith(".vercel.app", StringComparison.OrdinalIgnoreCase)) ||
                 origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase) ||
                 origin.StartsWith("extension://", StringComparison.OrdinalIgnoreCase))
             .AllowAnyHeader()

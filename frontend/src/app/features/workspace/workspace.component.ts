@@ -343,11 +343,12 @@ export class TeamsComponent implements OnInit {
     </div>
   `,
   styles: [`
-    .n-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px; border-bottom: 1px solid var(--border-default); cursor: pointer; border-radius: var(--radius-xs); }
+    .n-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 12px; border-bottom: 1px solid var(--border-default); cursor: pointer; border-radius: var(--radius-xs); }
+    .n-item > div:first-child { min-width: 0; flex: 1 1 220px; }
     .n-item:hover { background: var(--bg-hover); }
     .n-item.unread { background: var(--accent-primary-soft); }
-    .unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-primary); }
-    .n-msg { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; }
+    .unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-primary); flex-shrink: 0; }
+    .n-msg { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; overflow-wrap: anywhere; }
     .n-time { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
   `]
 })

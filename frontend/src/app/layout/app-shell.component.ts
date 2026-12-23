@@ -56,7 +56,7 @@ import { ToastNotificationComponent } from '../shared/ui';
     </div>
   `,
   styles: [`
-    .shell-layout { display: flex; min-height: 100vh; width: 100%; }
+    .shell-layout { display: flex; min-height: 100vh; width: 100%; overflow-x: hidden; }
     .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
     .nav-progress {
       position: fixed; top: 0; left: 0; right: 0; height: 2.5px; z-index: 90;

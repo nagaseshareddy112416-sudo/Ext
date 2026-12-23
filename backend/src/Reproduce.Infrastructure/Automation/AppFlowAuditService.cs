@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
@@ -417,7 +418,7 @@ public class AppFlowAuditService : IAppFlowAuditService
 
             var sw = Stopwatch.StartNew();
             var beforeUrl = page.Url;
-            var beforeSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], .modal')?.innerHTML.length || 0)");
+            var beforeSig = await page.EvaluateAsync<string>("() => (document.documentElement.getAttribute('data-theme') || '') + '|' + document.documentElement.className + '|' + document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], .modal')?.innerHTML.length || 0)");
             var beforeReq = getReqCount();
             var beforeErr = getErrCount();
 
@@ -432,9 +433,12 @@ public class AppFlowAuditService : IAppFlowAuditService
 
             try
             {
+                var safeText = Regex.Replace(c.Text ?? string.Empty, @"\s+", " ").Trim().Replace("\"", "\\\"");
                 var locator = !string.IsNullOrEmpty(c.Selector) && c.Selector.StartsWith("#")
                     ? page.Locator(c.Selector).First
-                    : page.Locator($"button:has-text(\"{c.Text.Replace("\"", "\\\"")}\"):visible, [role='button']:has-text(\"{c.Text.Replace("\"", "\\\"")}\"):visible, [role='tab']:has-text(\"{c.Text.Replace("\"", "\\\"")}\"):visible").First;
+                    : !string.IsNullOrEmpty(safeText)
+                        ? page.Locator($"button:has-text(\"{safeText}\"):visible, [role='button']:has-text(\"{safeText}\"):visible, [role='tab']:has-text(\"{safeText}\"):visible").First
+                        : page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
                 if (await locator.CountAsync() == 0)
                     locator = page.Locator("button, [role='button'], [role='tab']").Nth(c.Index);
                 if (!await locator.IsVisibleAsync())
@@ -444,7 +448,7 @@ public class AppFlowAuditService : IAppFlowAuditService
                 sw.Stop();
 
                 var afterUrl = page.Url;
-                var afterSig = await page.EvaluateAsync<string>("() => document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], [role=\"menu\"], .modal')?.innerHTML.length || 0)");
+                var afterSig = await page.EvaluateAsync<string>("() => (document.documentElement.getAttribute('data-theme') || '') + '|' + document.documentElement.className + '|' + document.body.innerText.length + '|' + document.querySelectorAll('*').length + '|' + (document.querySelector('[role=\"dialog\"], [role=\"menu\"], .modal')?.innerHTML.length || 0)");
                 var urlChanged = !string.Equals(beforeUrl, afterUrl, StringComparison.OrdinalIgnoreCase);
                 var domChanged = beforeSig != afterSig;
                 var netCount = getReqCount() - beforeReq;
