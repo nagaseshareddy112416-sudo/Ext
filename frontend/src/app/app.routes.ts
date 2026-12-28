@@ -6,6 +6,7 @@ import { AppShellComponent } from './layout/app-shell.component';
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./features/auth/login.component').then(m => m.LoginComponent) },
   { path: 'register', loadComponent: () => import('./features/auth/register.component').then(m => m.RegisterComponent) },
+  { path: 'privacy', loadComponent: () => import('./features/auth/privacy.component').then(m => m.PrivacyComponent) },
   {
     path: '',
     component: AppShellComponent,

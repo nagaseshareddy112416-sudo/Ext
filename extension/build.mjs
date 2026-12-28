@@ -5,6 +5,7 @@ import path from 'node:path';
 const dist = path.resolve('dist');
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(path.join(dist, 'ui'), { recursive: true });
+fs.mkdirSync(path.join(dist, 'icons'), { recursive: true });
 
 await esbuild.build({
   entryPoints: {
@@ -23,4 +24,7 @@ await esbuild.build({
 fs.copyFileSync('manifest.json', path.join(dist, 'manifest.json'));
 fs.copyFileSync('src/ui/sidepanel.html', path.join(dist, 'ui/sidepanel.html'));
 fs.copyFileSync('src/ui/popup.html', path.join(dist, 'ui/popup.html'));
+for (const f of fs.readdirSync('icons')) {
+  fs.copyFileSync(path.join('icons', f), path.join(dist, 'icons', f));
+}
 console.log('Extension built cleanly to extension/dist/');
