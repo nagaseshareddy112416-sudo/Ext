@@ -22,6 +22,7 @@ export const routes: Routes = [
       { path: 'qa-verification', loadComponent: () => import('./features/qa-verification/qa-dashboard.component').then(m => m.QaDashboardComponent), canActivate: [permissionGuard('testing.manage')] },
       { path: 'analytics', loadComponent: () => import('./features/analytics/analytics.component').then(m => m.AnalyticsComponent), canActivate: [permissionGuard('analytics.project')] },
       { path: 'projects', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.ProjectsComponent), canActivate: [permissionGuard('project.view')] },
+      { path: 'projects/:id', loadComponent: () => import('./features/workspace/project-detail.component').then(m => m.ProjectDetailComponent), canActivate: [permissionGuard('project.view')] },
       { path: 'teams', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.TeamsComponent), canActivate: [permissionGuard('user.view')] },
       { path: 'notifications', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.NotificationsPageComponent) },
       { path: 'settings', loadComponent: () => import('./features/workspace/workspace.component').then(m => m.SettingsComponent) },

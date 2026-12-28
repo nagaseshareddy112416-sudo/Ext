@@ -207,21 +207,8 @@ export class ProjectsComponent implements OnInit {
   }
 
   openDetails(p: any) {
-    this.detailProject.set(p);
-    this.loadingDetails.set(true);
-    this.detailEnvs.set([]);
-    this.detailMembers.set([]);
-    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/environments?projectId=${p.id}`).subscribe({
-      next: r => this.detailEnvs.set(r.data || [])
-    });
-    if (this.auth.isAdmin()) {
-      this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects/${p.id}/members`).subscribe({
-        next: r => { this.loadingDetails.set(false); this.detailMembers.set(r.data || []); },
-        error: () => this.loadingDetails.set(false)
-      });
-    } else {
-      this.loadingDetails.set(false);
-    }
+    this.ctx.selectProject(p.id);
+    this.router.navigate(['/projects', p.id]);
   }
 
   openProjectRoute(p: any, route: string) {
