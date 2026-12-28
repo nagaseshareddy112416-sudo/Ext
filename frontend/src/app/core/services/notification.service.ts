@@ -28,6 +28,7 @@ export class NotificationService {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
   private hub?: signalR.HubConnection;
+  private pollTimer?: any;
 
   readonly notifications = signal<NotificationItem[]>([]);
   readonly unreadCount = signal(0);
@@ -66,11 +67,21 @@ export class NotificationService {
     this.hub.start().then(() => {
       if (orgId) this.hub?.invoke('JoinOrganization', orgId).catch(() => {});
     }).catch(() => {});
+
+    if (!this.pollTimer) {
+      this.pollTimer = setInterval(() => {
+        if (this.auth.isAuthenticated()) this.load();
+      }, 20000);
+    }
   }
 
   disconnect() {
     this.hub?.stop();
     this.hub = undefined;
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = undefined;
+    }
   }
 
   markRead(id: string) {

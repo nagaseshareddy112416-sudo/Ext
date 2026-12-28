@@ -257,6 +257,25 @@ public class BugsController : ControllerBase
 
         if (req.AssigneeId.HasValue)
         {
+            var isProjectMember = await _db.ProjectMembers.AnyAsync(
+                pm => pm.ProjectId == bug.ProjectId && pm.UserId == req.AssigneeId.Value, ct);
+            if (!isProjectMember)
+            {
+                var orgMember = await _db.OrganizationMembers.AsNoTracking()
+                    .FirstOrDefaultAsync(m => m.OrganizationId == bug.OrganizationId && m.UserId == req.AssigneeId.Value && m.IsActive, ct);
+                if (orgMember is not null)
+                {
+                    _db.ProjectMembers.Add(new ProjectMember
+                    {
+                        OrganizationId = bug.OrganizationId,
+                        ProjectId = bug.ProjectId,
+                        UserId = req.AssigneeId.Value,
+                        AssignedRole = orgMember.Role,
+                        AssignedByUserId = actorId
+                    });
+                }
+            }
+
             _db.BugAssignments.Add(new BugAssignment
             {
                 OrganizationId = bug.OrganizationId,
