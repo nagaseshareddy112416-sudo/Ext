@@ -12,6 +12,8 @@ let forceReport = false;
 let submittedSessionId: string | null = null;
 let activeDetailTab: 'steps' | 'requests' | 'errors' = 'steps';
 let latestState: any = null;
+let loadedProjects: any[] = [];
+let loadedEnvs: any[] = [];
 
 function applyExtensionTheme(pref: string) {
   const resolved = pref === 'system'
@@ -162,21 +164,72 @@ async function loadDevAssignedBugs() {
   } catch { /* ignore */ }
 }
 
+function hostOf(rawUrl?: string | null): string {
+  if (!rawUrl) return '';
+  try { return new URL(rawUrl).hostname.toLowerCase(); } catch { return ''; }
+}
+
+async function getActiveTabHost(): Promise<string> {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!tab?.url || /^(chrome|chrome-extension|edge|about):/i.test(tab.url)) return '';
+    return hostOf(tab.url);
+  } catch { return ''; }
+}
+
+async function checkActiveTabUrlMatch(allowAutoSelect = false) {
+  const banner = $('urlMatchMsg');
+  const tabHost = await getActiveTabHost();
+  if (!tabHost || tabHost === 'kinetixqa.vercel.app') {
+    banner.style.display = 'none';
+    return;
+  }
+
+  if (allowAutoSelect && loadedProjects.length > 1) {
+    const matchedProj = loadedProjects.find(p => {
+      const ph = hostOf(p.baseUrl);
+      return ph && (tabHost === ph || tabHost.endsWith('.' + ph) || ph.endsWith('.' + tabHost));
+    });
+    const sel = $<HTMLSelectElement>('projectSel');
+    if (matchedProj && sel.value !== matchedProj.id) {
+      sel.value = matchedProj.id;
+      await loadEnvs(matchedProj.id);
+    }
+  }
+
+  const projId = $<HTMLSelectElement>('projectSel').value;
+  const envId = $<HTMLSelectElement>('envSel').value;
+  const proj = loadedProjects.find(p => p.id === projId);
+  const env = loadedEnvs.find(e => e.id === envId) || loadedEnvs[0];
+  const expectedUrl = env?.baseUrl || proj?.baseUrl || '';
+  const expectedHost = hostOf(expectedUrl);
+
+  if (!expectedHost || tabHost === expectedHost || tabHost.endsWith('.' + expectedHost) || expectedHost.endsWith('.' + tabHost)) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  banner.textContent = `⚠ Active tab (${tabHost}) does not match ${proj?.name || 'selected project'} (${expectedHost}). Switch project or bugs will be filed under ${proj?.name || 'this project'}.`;
+  banner.style.display = 'block';
+}
+
 async function loadProjects() {
   $('projectsSkeleton').style.display = 'block';
   $('projectsFields').style.display = 'none';
   try {
     const projects = await api('/projects');
+    loadedProjects = projects || [];
     const sel = $<HTMLSelectElement>('projectSel');
     sel.innerHTML = '';
-    for (const p of projects) {
+    for (const p of loadedProjects) {
       const opt = document.createElement('option');
       opt.value = p.id;
       opt.textContent = `${p.name} (${p.key})`;
       sel.appendChild(opt);
     }
-    if (projects.length > 0) {
-      await Promise.all([loadEnvs(projects[0].id), loadMembers()]);
+    if (loadedProjects.length > 0) {
+      await Promise.all([loadEnvs(loadedProjects[0].id), loadMembers()]);
+      await checkActiveTabUrlMatch(true);
     } else {
       await loadMembers();
     }
@@ -203,14 +256,16 @@ async function loadMembers() {
 
 async function loadEnvs(projectId: string) {
   const envs = await api(`/environments?projectId=${projectId}`);
+  loadedEnvs = envs || [];
   const sel = $<HTMLSelectElement>('envSel');
   sel.innerHTML = '';
-  for (const e of envs) {
+  for (const e of loadedEnvs) {
     const opt = document.createElement('option');
     opt.value = e.id;
     opt.textContent = `${e.name} (${e.baseUrl})`;
     sel.appendChild(opt);
   }
+  await checkActiveTabUrlMatch(false);
 }
 
 function renderDetailList(s: any) {
@@ -374,6 +429,13 @@ $('signOutBtn').onclick = async () => {
 $<HTMLSelectElement>('projectSel').onchange = async e => {
   await loadEnvs((e.target as HTMLSelectElement).value);
 };
+
+$<HTMLSelectElement>('envSel').onchange = () => {
+  checkActiveTabUrlMatch(false);
+};
+
+chrome.tabs?.onActivated?.addListener(() => { checkActiveTabUrlMatch(true); });
+chrome.tabs?.onUpdated?.addListener((_id, info) => { if (info.url || info.status === 'complete') checkActiveTabUrlMatch(true); });
 
 async function runFill(mode: 'realistic' | 'tricky') {
   const res = await chrome.runtime.sendMessage({ type: 'REPRO_FILL_FORM', mode });
