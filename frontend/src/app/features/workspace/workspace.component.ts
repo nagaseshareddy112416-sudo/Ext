@@ -55,9 +55,44 @@ import {
         <div class="proj-stats">
           <span class="badge warning">Open Bugs: {{ p.openBugCount }}</span>
           <span class="badge teal">Sessions: {{ p.sessionCount }}</span>
+          <button *ngIf="auth.isAdmin()" type="button" class="btn btn-secondary btn-sm" style="margin-left:auto;" (click)="openTeamModal(p)">Assign Team</button>
         </div>
       </div>
     </div>
+
+    <app-modal-dialog [open]="!!teamProject()" [title]="'Assign Team — ' + (teamProject()?.name || '')" (closed)="teamProject.set(null)">
+      <label class="lbl">Select Organization Member</label>
+      <select class="select" [(ngModel)]="assignUserId">
+        <option *ngFor="let m of orgMembers()" [value]="m.userId">{{ m.fullName }} ({{ m.email }})</option>
+      </select>
+      <label class="lbl">Project Role</label>
+      <select class="select" [(ngModel)]="assignRole">
+        <option [ngValue]="3">Team Lead</option>
+        <option [ngValue]="4">Tester</option>
+        <option [ngValue]="5">Developer</option>
+        <option [ngValue]="6">Viewer</option>
+      </select>
+      <div class="modal-actions" style="margin-bottom:12px;">
+        <button class="btn btn-primary btn-sm" [disabled]="!assignUserId || savingMember()" (click)="assignMember()">
+          {{ savingMember() ? 'Assigning...' : '+ Assign to Project' }}
+        </button>
+      </div>
+      <div class="lbl" style="font-weight:700; margin-top:6px;">Assigned Members ({{ projectMembers().length }})</div>
+      <div *ngIf="loadingMembers()" class="muted">Loading members...</div>
+      <div *ngIf="!loadingMembers() && projectMembers().length === 0" class="muted">No members assigned to this project yet.</div>
+      <div class="pm-list" *ngIf="!loadingMembers() && projectMembers().length > 0">
+        <div class="pm-row" *ngFor="let pm of projectMembers()">
+          <div>
+            <strong>{{ pm.fullName }}</strong>
+            <div class="muted">{{ pm.email }}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="badge accent">{{ roleLabel(pm.assignedRole) }}</span>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="removeMember(pm.userId)">Remove</button>
+          </div>
+        </div>
+      </div>
+    </app-modal-dialog>
 
     <app-empty-state *ngIf="!loading() && projects().length === 0"
       title="No projects yet"
@@ -71,16 +106,26 @@ import {
     .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
     .proj-top { display: flex; justify-content: space-between; align-items: center; }
     .url-txt { color: var(--text-muted); font-size: 11.5px; word-break: break-all; margin-bottom: 12px; }
-    .proj-stats { display: flex; gap: 8px; flex-wrap: wrap; }
+    .proj-stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .muted { color: var(--text-muted); font-size: 11.5px; }
+    .pm-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; margin-top: 6px; }
+    .pm-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: 8px; }
   `]
 })
 export class ProjectsComponent implements OnInit {
   private http = inject(HttpClient);
+  auth = inject(AuthService);
   private notifs = inject(NotificationService);
   projects = signal<any[]>([]);
   showForm = signal(false);
   loading = signal(false);
+  teamProject = signal<any>(null);
+  orgMembers = signal<any[]>([]);
+  projectMembers = signal<any[]>([]);
+  loadingMembers = signal(false);
+  savingMember = signal(false);
+  assignUserId = '';
+  assignRole = 4;
   name = ''; key = ''; baseUrl = '';
 
   ngOnInit() { this.load(); }
@@ -104,6 +149,62 @@ export class ProjectsComponent implements OnInit {
       }
     });
   }
+
+  openTeamModal(p: any) {
+    this.teamProject.set(p);
+    this.loadProjectMembers(p.id);
+    const orgId = this.auth.activeOrgId();
+    if (orgId && this.orgMembers().length === 0) {
+      this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/organizations/${orgId}/members`).subscribe({
+        next: r => {
+          const list = (r.data || []).filter(m => m.isActive !== false);
+          this.orgMembers.set(list);
+          if (list.length > 0 && !this.assignUserId) this.assignUserId = list[0].userId;
+        }
+      });
+    }
+  }
+
+  loadProjectMembers(projectId: string) {
+    this.loadingMembers.set(true);
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects/${projectId}/members`).subscribe({
+      next: r => { this.loadingMembers.set(false); this.projectMembers.set(r.data || []); },
+      error: () => this.loadingMembers.set(false)
+    });
+  }
+
+  assignMember() {
+    const p = this.teamProject();
+    if (!p || !this.assignUserId) return;
+    this.savingMember.set(true);
+    this.http.post(`${environment.apiUrl}/projects/${p.id}/members`, {
+      userId: this.assignUserId,
+      assignedRole: this.assignRole
+    }).subscribe({
+      next: () => {
+        this.savingMember.set(false);
+        this.notifs.pushToast('Member Assigned', `Added to ${p.name}`, 'success');
+        this.loadProjectMembers(p.id);
+      },
+      error: err => {
+        this.savingMember.set(false);
+        this.notifs.pushToast('Assignment Failed', err?.error?.message || 'Could not assign member.', 'error');
+      }
+    });
+  }
+
+  removeMember(userId: string) {
+    const p = this.teamProject();
+    if (!p) return;
+    this.http.delete(`${environment.apiUrl}/projects/${p.id}/members/${userId}`).subscribe({
+      next: () => {
+        this.notifs.pushToast('Member Removed', `Removed from ${p.name}`, 'info');
+        this.loadProjectMembers(p.id);
+      }
+    });
+  }
+
+  roleLabel(r: number) { return ['', 'Owner', 'Admin', 'Team Lead', 'Tester', 'Developer', 'Viewer'][r] || 'Member'; }
 }
 
 @Component({
