@@ -96,8 +96,8 @@ import {
             <tr *ngFor="let b of bugs()">
               <td><a [routerLink]="['/bugs', b.id]" class="mono link-strong">{{ b.bugKey }}</a></td>
               <td><a [routerLink]="['/bugs', b.id]">{{ b.title }}</a></td>
-              <td><app-status-badge type="severity" [value]="b.severity"></app-status-badge></td>
-              <td><app-status-badge type="status" [value]="b.status"></app-status-badge></td>
+              <td><app-status-badge [status]="severityLabel(b.severity)"></app-status-badge></td>
+              <td><app-status-badge [status]="statusLabel(b.status)"></app-status-badge></td>
               <td>{{ b.reporterName || '—' }}</td>
               <td>{{ b.assigneeName || 'Unassigned' }}</td>
             </tr>
@@ -280,4 +280,6 @@ export class ProjectDetailComponent implements OnInit {
   }
 
   roleLabel(r: number) { return ['', 'Owner', 'Admin', 'Team Lead', 'Tester', 'Developer', 'Viewer'][r] || 'Member'; }
+  severityLabel(s: number) { return ['', 'Critical', 'High', 'Medium', 'Low'][s] || 'Medium'; }
+  statusLabel(s: number) { return ['', 'New', 'Assigned', 'In Progress', 'Fixed', 'Ready For Verification', 'Verified', 'Closed', 'Reopened'][s] || 'New'; }
 }
