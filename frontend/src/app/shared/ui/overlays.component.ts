@@ -45,7 +45,7 @@ export class DropdownMenuComponent {
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="ui-backdrop" *ngIf="open" (click)="closed.emit()">
+    <div class="ui-backdrop" *ngIf="open">
       <div class="ui-modal card" (click)="$event.stopPropagation()">
         <div class="modal-head">
           <h3 class="section-heading">{{ title }}</h3>

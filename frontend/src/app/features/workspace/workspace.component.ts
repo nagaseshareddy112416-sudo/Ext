@@ -277,113 +277,114 @@ export class ProjectsComponent implements OnInit {
 @Component({
   selector: 'app-teams',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent, DataTableComponent, UserAvatarComponent, StatusBadgeComponent, LoadingSkeletonComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, DataTableComponent, UserAvatarComponent, StatusBadgeComponent, LoadingSkeletonComponent, ModalDialogComponent],
   template: `
     <app-page-header
       eyebrow="Organization"
       title="Teams &amp; Members"
       subtitle="Manage organization roles, direct member onboarding, and QA/developer access">
+      <button *ngIf="projects().length > 0 && members().length > 0" type="button" class="btn btn-secondary btn-sm" (click)="showAssignModal.set(true)">Assign to Project</button>
+      <button type="button" class="btn btn-primary btn-sm" (click)="showAddModal.set(true)">+ Add Member</button>
     </app-page-header>
 
-    <div class="grid-2">
-      <div class="card">
-        <h3 class="section-heading" style="margin-bottom:10px;">Organization Members ({{ members().length }})</h3>
-        <app-loading-skeleton *ngIf="loading()" [rows]="4" [height]="38"></app-loading-skeleton>
-        <app-data-table *ngIf="!loading()">
-          <thead><tr><th>Member</th><th>Email</th><th>Role</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr *ngFor="let m of members()">
-              <td>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <app-user-avatar [name]="m.fullName" [size]="24"></app-user-avatar>
-                  <span>{{ m.fullName }}</span>
-                </div>
-              </td>
-              <td class="mono">{{ m.email }}</td>
-              <td><span class="badge accent">{{ roleLabel(m.role) }}</span></td>
-              <td><app-status-badge [status]="m.isActive ? 'Active' : 'Inactive'"></app-status-badge></td>
-            </tr>
-          </tbody>
-        </app-data-table>
-      </div>
+    <div class="card">
+      <h3 class="section-heading" style="margin-bottom:10px;">Organization Members ({{ members().length }})</h3>
+      <app-loading-skeleton *ngIf="loading()" [rows]="4" [height]="38"></app-loading-skeleton>
+      <app-data-table *ngIf="!loading()">
+        <thead><tr><th>Member</th><th>Email</th><th>Role</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let m of members()">
+            <td>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <app-user-avatar [name]="m.fullName" [size]="24"></app-user-avatar>
+                <span>{{ m.fullName }}</span>
+              </div>
+            </td>
+            <td class="mono">{{ m.email }}</td>
+            <td><span class="badge accent">{{ roleLabel(m.role) }}</span></td>
+            <td><app-status-badge [status]="m.isActive ? 'Active' : 'Inactive'"></app-status-badge></td>
+          </tr>
+        </tbody>
+      </app-data-table>
+    </div>
 
-      <div class="card">
-        <h3 class="section-heading">Create User for Organization</h3>
-        <p class="sub-txt">Add a Team Lead, Employee / Tester, Developer, or Organization Admin and optionally assign them to a project.</p>
-        <form (ngSubmit)="addDirect()" class="add-member-fields">
-          <div class="form-row-2">
-            <div>
-              <label class="lbl">Full Name *</label>
-              <input class="input" name="new_m_name" autocomplete="off" [(ngModel)]="directName" placeholder="e.g. Rohan Sharma" required>
-            </div>
-            <div>
-              <label class="lbl">Job Title</label>
-              <input class="input" name="new_m_title" autocomplete="off" [(ngModel)]="directJobTitle" placeholder="e.g. QA Tester / Developer">
-            </div>
+    <app-modal-dialog [open]="showAddModal()" title="Create User for Organization" (closed)="showAddModal.set(false)">
+      <p class="sub-txt">Add a Team Lead, Employee / Tester, Developer, or Organization Admin and optionally assign them to a project.</p>
+      <form (ngSubmit)="addDirect()" class="add-member-fields">
+        <div class="form-row-2">
+          <div>
+            <label class="lbl">Full Name *</label>
+            <input class="input" name="new_m_name" autocomplete="off" [(ngModel)]="directName" placeholder="e.g. Rohan Sharma" required>
           </div>
-
-          <label class="lbl">Work Email *</label>
-          <input class="input" type="email" name="new_m_addr" autocomplete="off" [(ngModel)]="directEmail" placeholder="rohan@company.com" required>
-
-          <div class="form-row-2">
-            <div>
-              <label class="lbl">Role *</label>
-              <select class="select" name="new_m_role" [(ngModel)]="inviteRole">
-                <option [ngValue]="2">Organization Admin</option>
-                <option [ngValue]="3">Team Lead</option>
-                <option [ngValue]="4">Employee / Tester</option>
-                <option [ngValue]="5">Developer</option>
-              </select>
-            </div>
-            <div>
-              <label class="lbl">Assign to Project</label>
-              <select class="select" name="new_m_proj" [(ngModel)]="directProjectId">
-                <option value="">All / Assign Later</option>
-                <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
-              </select>
-            </div>
-          </div>
-
-          <label class="lbl">Temporary Password</label>
-          <div style="display:flex; gap:8px;">
-            <input class="input" [type]="showMemberPwd ? 'text' : 'password'" name="temp_access_code" autocomplete="off" [(ngModel)]="directPassword" placeholder="Default: Reproduce123!">
-            <button type="button" class="btn btn-secondary btn-sm" (click)="showMemberPwd = !showMemberPwd">{{ showMemberPwd ? 'Hide' : 'Show' }}</button>
-          </div>
-
-          <button type="submit" class="btn btn-primary" style="margin-top:14px; width:100%;" [disabled]="!directEmail.trim() || !directName.trim()">
-            Create User
-          </button>
-        </form>
-
-        <div class="card" style="margin-top:16px;" *ngIf="projects().length > 0 && members().length > 0">
-          <h3 class="section-heading">Project Assignments</h3>
-          <p class="sub-txt">Restrict Team Leads, Testers, and Developers to specific projects.</p>
-          <label class="lbl">Project</label>
-          <select class="select" [(ngModel)]="assignProjectId" (ngModelChange)="loadProjectMembers()">
-            <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
-          </select>
-          <label class="lbl">Member</label>
-          <select class="select" [(ngModel)]="assignUserId">
-            <option *ngFor="let m of members()" [value]="m.userId">{{ m.fullName }} ({{ m.email }})</option>
-          </select>
-          <button type="button" class="btn btn-secondary" style="margin-top:12px; width:100%;" (click)="assignToProject()">Assign to Project</button>
-          <div *ngIf="projectMembers().length > 0" style="margin-top:12px; display:flex; flex-direction:column; gap:6px;">
-            <div *ngFor="let pm of projectMembers()" style="display:flex; justify-content:space-between; align-items:center; font-size:12px; padding:6px 8px; background:var(--surface-secondary); border-radius:6px;">
-              <span>{{ pm.fullName }} ({{ pm.email }})</span>
-              <button type="button" class="btn btn-secondary btn-sm" (click)="removeFromProject(pm.userId)">Remove</button>
-            </div>
+          <div>
+            <label class="lbl">Job Title</label>
+            <input class="input" name="new_m_title" autocomplete="off" [(ngModel)]="directJobTitle" placeholder="e.g. QA Tester / Developer">
           </div>
         </div>
+
+        <label class="lbl">Work Email *</label>
+        <input class="input" type="email" name="new_m_addr" autocomplete="off" [(ngModel)]="directEmail" placeholder="rohan@company.com" required>
+
+        <div class="form-row-2">
+          <div>
+            <label class="lbl">Role *</label>
+            <select class="select" name="new_m_role" [(ngModel)]="inviteRole">
+              <option [ngValue]="2">Organization Admin</option>
+              <option [ngValue]="3">Team Lead</option>
+              <option [ngValue]="4">Employee / Tester</option>
+              <option [ngValue]="5">Developer</option>
+            </select>
+          </div>
+          <div>
+            <label class="lbl">Assign to Project</label>
+            <select class="select" name="new_m_proj" [(ngModel)]="directProjectId">
+              <option value="">All / Assign Later</option>
+              <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="lbl">Temporary Password</label>
+        <div style="display:flex; gap:8px;">
+          <input class="input" [type]="showMemberPwd ? 'text' : 'password'" name="temp_access_code" autocomplete="off" [(ngModel)]="directPassword" placeholder="Default: Reproduce123!">
+          <button type="button" class="btn btn-secondary btn-sm" (click)="showMemberPwd = !showMemberPwd">{{ showMemberPwd ? 'Hide' : 'Show' }}</button>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" (click)="showAddModal.set(false)">Cancel</button>
+          <button type="submit" class="btn btn-primary" [disabled]="!directEmail.trim() || !directName.trim()">Create User</button>
+        </div>
+      </form>
+    </app-modal-dialog>
+
+    <app-modal-dialog [open]="showAssignModal()" title="Project Assignments" (closed)="showAssignModal.set(false)">
+      <p class="sub-txt">Restrict Team Leads, Testers, and Developers to specific projects.</p>
+      <label class="lbl">Project</label>
+      <select class="select" [(ngModel)]="assignProjectId" (ngModelChange)="loadProjectMembers()">
+        <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
+      </select>
+      <label class="lbl">Member</label>
+      <select class="select" [(ngModel)]="assignUserId">
+        <option *ngFor="let m of members()" [value]="m.userId">{{ m.fullName }} ({{ m.email }})</option>
+      </select>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" (click)="showAssignModal.set(false)">Close</button>
+        <button type="button" class="btn btn-primary" [disabled]="!assignUserId" (click)="assignToProject()">Assign to Project</button>
       </div>
-    </div>
+      <div *ngIf="projectMembers().length > 0" style="margin-top:12px; display:flex; flex-direction:column; gap:6px;">
+        <div *ngFor="let pm of projectMembers()" style="display:flex; justify-content:space-between; align-items:center; font-size:12px; padding:6px 8px; background:var(--bg-elevated); border:1px solid var(--border-default); border-radius:6px;">
+          <span>{{ pm.fullName }} ({{ pm.email }})</span>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="removeFromProject(pm.userId)">Remove</button>
+        </div>
+      </div>
+    </app-modal-dialog>
   `,
   styles: [`
-    .grid-2 { display: grid; grid-template-columns: 1.7fr 1.1fr; gap: 16px; align-items: start; }
     .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .sub-txt { font-size: 12.5px; color: var(--text-secondary); margin: 4px 0 8px; }
+    .sub-txt { font-size: 12.5px; color: var(--text-secondary); margin: 0 0 8px; }
     .lbl { display: block; font-size: 11.5px; color: var(--text-secondary); margin: 8px 0 4px; }
-    .masked-pwd { -webkit-text-security: disc; }
-    @media (max-width: 960px) { .grid-2, .form-row-2 { grid-template-columns: 1fr; } }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    @media (max-width: 960px) { .form-row-2 { grid-template-columns: 1fr; } }
   `]
 })
 export class TeamsComponent implements OnInit {
@@ -394,6 +395,8 @@ export class TeamsComponent implements OnInit {
   projects = signal<any[]>([]);
   projectMembers = signal<any[]>([]);
   loading = signal(false);
+  showAddModal = signal(false);
+  showAssignModal = signal(false);
   assignProjectId = '';
   assignUserId = '';
   directName = '';
@@ -431,6 +434,7 @@ export class TeamsComponent implements OnInit {
       assignedRole: 4
     }).subscribe(() => {
       this.notifs.pushToast('Assigned', 'Member assigned to project.', 'success');
+      this.showAssignModal.set(false);
       this.loadProjectMembers();
     });
   }
@@ -467,6 +471,7 @@ export class TeamsComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.notifs.pushToast('User Created', `${this.directEmail} added to organization`, 'success');
+        this.showAddModal.set(false);
         this.directName = this.directEmail = this.directPassword = this.directJobTitle = '';
         this.loadMembers();
         if (this.directProjectId) this.loadProjectMembers();
