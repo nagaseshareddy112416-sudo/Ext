@@ -284,7 +284,8 @@ using (var scope = app.Services.CreateScope())
             );
             ALTER TABLE testing_tasks ADD COLUMN IF NOT EXISTS ""SessionId"" uuid NULL;
 
-            UPDATE users SET ""IsSuperAdmin"" = true WHERE lower(""Email"") IN ('superadmin@gmail.com', 'admin@gmail.com') AND ""IsSuperAdmin"" = false;
+            UPDATE users SET ""IsSuperAdmin"" = true WHERE lower(""Email"") = 'superadmin@gmail.com' AND ""IsSuperAdmin"" = false;
+            UPDATE users SET ""IsSuperAdmin"" = false WHERE lower(""Email"") = 'admin@gmail.com' AND ""IsSuperAdmin"" = true;
         ");
     }
 
