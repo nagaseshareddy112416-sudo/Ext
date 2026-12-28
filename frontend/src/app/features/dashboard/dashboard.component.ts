@@ -93,45 +93,45 @@ Chart.register(...registerables);
 
     <ng-container *ngIf="!loading() && roleDash() as rd">
       <div class="kpi-grid" *ngIf="rd.roleKey === 'org_admin'">
-        <app-stat-card label="Total Projects" [value]="rd.totalProjects" tone="accent"></app-stat-card>
-        <app-stat-card label="Active Projects" [value]="rd.activeProjects" tone="teal"></app-stat-card>
-        <app-stat-card label="Team Members" [value]="rd.totalTeamMembers" tone="info"></app-stat-card>
-        <app-stat-card label="Total Bugs" [value]="rd.totalBugs" tone="neutral"></app-stat-card>
-        <app-stat-card label="Open Bugs" [value]="rd.openBugs" tone="warning"></app-stat-card>
-        <app-stat-card label="Resolved Bugs" [value]="rd.resolvedBugs" tone="success"></app-stat-card>
-        <app-stat-card label="Testing Sessions" [value]="rd.testingSessions" tone="info"></app-stat-card>
-        <app-stat-card label="Testing Progress" [value]="rd.overallTestingProgressPct + '%'" tone="teal"></app-stat-card>
+        <a routerLink="/projects" class="kpi-link"><app-stat-card label="Total Projects" [value]="rd.totalProjects" tone="accent"></app-stat-card></a>
+        <a routerLink="/projects" class="kpi-link"><app-stat-card label="Active Projects" [value]="rd.activeProjects" tone="teal"></app-stat-card></a>
+        <a routerLink="/teams" class="kpi-link"><app-stat-card label="Team Members" [value]="rd.totalTeamMembers" tone="info"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Total Bugs" [value]="rd.totalBugs" tone="neutral"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Open Bugs" [value]="rd.openBugs" tone="warning"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Resolved Bugs" [value]="rd.resolvedBugs" tone="success"></app-stat-card></a>
+        <a routerLink="/sessions" class="kpi-link"><app-stat-card label="Testing Sessions" [value]="rd.testingSessions" tone="info"></app-stat-card></a>
+        <a routerLink="/analytics" class="kpi-link"><app-stat-card label="Testing Progress" [value]="rd.overallTestingProgressPct + '%'" tone="teal"></app-stat-card></a>
       </div>
 
       <div class="kpi-grid" *ngIf="rd.roleKey === 'team_lead'">
-        <app-stat-card label="Assigned Projects" [value]="rd.assignedProjects" tone="accent"></app-stat-card>
-        <app-stat-card label="Assigned Members" [value]="rd.assignedTeamMembers" tone="info"></app-stat-card>
-        <app-stat-card label="Total Test Cases" [value]="rd.totalTestCases" tone="neutral"></app-stat-card>
-        <app-stat-card label="Completed Tests" [value]="rd.completedTests" tone="teal"></app-stat-card>
-        <app-stat-card label="Pending Tasks" [value]="rd.pendingTests" tone="warning"></app-stat-card>
-        <app-stat-card label="Open Bugs" [value]="rd.openBugs" tone="error"></app-stat-card>
-        <app-stat-card label="Under Review" [value]="rd.bugsUnderReview" tone="accent"></app-stat-card>
-        <app-stat-card label="Resolved Bugs" [value]="rd.resolvedBugs" tone="success"></app-stat-card>
+        <a routerLink="/projects" class="kpi-link"><app-stat-card label="Assigned Projects" [value]="rd.assignedProjects" tone="accent"></app-stat-card></a>
+        <a routerLink="/teams" class="kpi-link"><app-stat-card label="Assigned Members" [value]="rd.assignedTeamMembers" tone="info"></app-stat-card></a>
+        <a routerLink="/tasks" class="kpi-link"><app-stat-card label="Total Test Cases" [value]="rd.totalTestCases" tone="neutral"></app-stat-card></a>
+        <a routerLink="/tasks" class="kpi-link"><app-stat-card label="Completed Tests" [value]="rd.completedTests" tone="teal"></app-stat-card></a>
+        <a routerLink="/tasks" class="kpi-link"><app-stat-card label="Pending Tasks" [value]="rd.pendingTests" tone="warning"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Open Bugs" [value]="rd.openBugs" tone="error"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Under Review" [value]="rd.bugsUnderReview" tone="accent"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Resolved Bugs" [value]="rd.resolvedBugs" tone="success"></app-stat-card></a>
       </div>
 
       <div class="kpi-grid" *ngIf="rd.roleKey === 'tester'">
-        <app-stat-card label="My Assigned Tasks" [value]="rd.myAssignedTasks" tone="accent"></app-stat-card>
-        <app-stat-card label="Completed Tasks" [value]="rd.completedTasks" tone="success"></app-stat-card>
-        <app-stat-card label="Pending Tasks" [value]="rd.pendingTasks" tone="warning"></app-stat-card>
-        <app-stat-card label="My Bug Reports" [value]="rd.myBugReports" tone="info"></app-stat-card>
-        <app-stat-card label="Under Review" [value]="rd.bugsUnderReview" tone="accent"></app-stat-card>
-        <app-stat-card label="Approved Bugs" [value]="rd.approvedBugs" tone="teal"></app-stat-card>
-        <app-stat-card label="My Sessions" [value]="rd.myTestingSessions" tone="neutral"></app-stat-card>
+        <a routerLink="/tasks" class="kpi-link"><app-stat-card label="My Assigned Tasks" [value]="rd.myAssignedTasks" tone="accent"></app-stat-card></a>
+        <a routerLink="/tasks" class="kpi-link"><app-stat-card label="Completed Tasks" [value]="rd.completedTasks" tone="success"></app-stat-card></a>
+        <a routerLink="/tasks" class="kpi-link"><app-stat-card label="Pending Tasks" [value]="rd.pendingTasks" tone="warning"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="My Bug Reports" [value]="rd.myBugReports" tone="info"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Under Review" [value]="rd.bugsUnderReview" tone="accent"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Approved Bugs" [value]="rd.approvedBugs" tone="teal"></app-stat-card></a>
+        <a [routerLink]="auth.hasPermission('recording.view') ? '/sessions' : '/bugs'" class="kpi-link"><app-stat-card label="My Sessions" [value]="rd.myTestingSessions" tone="neutral"></app-stat-card></a>
       </div>
     </ng-container>
 
     <ng-container *ngIf="!loading() && data() as d">
       <div class="kpi-grid" *ngIf="!roleDash()">
-        <app-stat-card label="Total Bugs" [value]="d.kpis.totalBugs ?? (d.kpis.openBugs + d.kpis.fixedBugs)" hint="In selected window" tone="neutral"></app-stat-card>
-        <app-stat-card label="Open Bugs" [value]="d.kpis.openBugs" hint="Active triage queue" tone="warning"></app-stat-card>
-        <app-stat-card label="Critical Bugs" [value]="d.kpis.criticalBugs" hint="Immediate attention" tone="error"></app-stat-card>
-        <app-stat-card label="Reproduced" [value]="d.kpis.reproducedBugs" hint="Confirmed via Replay" tone="accent"></app-stat-card>
-        <app-stat-card label="Breaker Pass Rate" [value]="d.kpis.testPassRate + '%'" [hint]="recentRuns().length + ' recent test runs'" tone="teal"></app-stat-card>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Total Bugs" [value]="d.kpis.totalBugs ?? (d.kpis.openBugs + d.kpis.fixedBugs)" hint="In selected window" tone="neutral"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Open Bugs" [value]="d.kpis.openBugs" hint="Active triage queue" tone="warning"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Critical Bugs" [value]="d.kpis.criticalBugs" hint="Immediate attention" tone="error"></app-stat-card></a>
+        <a routerLink="/bugs" class="kpi-link"><app-stat-card label="Reproduced" [value]="d.kpis.reproducedBugs" hint="Confirmed via Replay" tone="accent"></app-stat-card></a>
+        <a routerLink="/testing" class="kpi-link"><app-stat-card label="Breaker Pass Rate" [value]="d.kpis.testPassRate + '%'" [hint]="recentRuns().length + ' recent test runs'" tone="teal"></app-stat-card></a>
       </div>
 
       <div class="charts-grid">
@@ -232,6 +232,8 @@ Chart.register(...registerables);
     .fg { display: flex; align-items: center; gap: 8px; }
     .f-ctrl { width: 175px; }
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .kpi-link { display: block; text-decoration: none; color: inherit; cursor: pointer; transition: transform .12s ease; }
+    .kpi-link:hover { transform: translateY(-2px); }
     .charts-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 18px; }
     .chart-box { height: 230px; position: relative; }
     .mid-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; margin-bottom: 18px; }
