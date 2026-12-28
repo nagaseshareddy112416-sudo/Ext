@@ -60,7 +60,7 @@ Chart.register(...registerables);
     <app-filter-bar>
       <div class="fg">
         <span class="label-text">Project</span>
-        <select class="select f-ctrl" [(ngModel)]="selectedProjectId" (ngModelChange)="loadDashboard()">
+        <select class="select f-ctrl" [(ngModel)]="selectedProjectId" (ngModelChange)="onProjectFilterChange($event)">
           <option value="">All Projects</option>
           <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
         </select>
@@ -282,6 +282,12 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit() {
     this.selectedProjectId = this.ctx.selectedProjectId();
+  }
+
+  onProjectFilterChange(pid: string) {
+    this.selectedProjectId = pid;
+    this.loadProjectFeeds();
+    this.loadDashboard();
   }
 
   private loadProjectFeeds() {

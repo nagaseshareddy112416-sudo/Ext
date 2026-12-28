@@ -139,6 +139,7 @@ public class AnalyticsController : ControllerBase
     public async Task<ActionResult<ApiResponse<object>>> GetRoleDashboard(
         [FromQuery] Guid? organizationId,
         [FromQuery] Guid? projectId,
+        [FromQuery] int? severity,
         [FromQuery] int days = 30,
         CancellationToken ct = default)
     {
@@ -150,6 +151,7 @@ public class AnalyticsController : ControllerBase
 
         var projQuery = _db.Projects.AsNoTracking().Where(p => p.OrganizationId == orgId && !p.IsArchived);
         var bugQuery = _db.BugReports.AsNoTracking().Where(b => b.OrganizationId == orgId && b.CreatedAt >= since);
+        if (severity.HasValue) bugQuery = bugQuery.Where(b => (int)b.Severity == severity.Value);
         var sessionQuery = _db.BrowserSessions.AsNoTracking().Where(s => s.OrganizationId == orgId && s.StartedAt >= since);
         var runQuery = _db.TestRuns.AsNoTracking().Where(r => r.OrganizationId == orgId && r.CreatedAt >= since);
         var taskQuery = _db.TestingTasks.AsNoTracking().Where(t => t.OrganizationId == orgId);
@@ -174,9 +176,13 @@ public class AnalyticsController : ControllerBase
 
         if (role <= OrganizationRole.Administrator)
         {
-            var totalProjects = await _db.Projects.CountAsync(p => p.OrganizationId == orgId, ct);
-            var activeProjects = await _db.Projects.CountAsync(p => p.OrganizationId == orgId && !p.IsArchived, ct);
-            var totalTeamMembers = await _db.OrganizationMembers.CountAsync(m => m.OrganizationId == orgId && m.IsActive, ct);
+            var totalProjects = projectId.HasValue
+                ? await projQuery.CountAsync(ct)
+                : await _db.Projects.CountAsync(p => p.OrganizationId == orgId, ct);
+            var activeProjects = await projQuery.CountAsync(ct);
+            var totalTeamMembers = projectId.HasValue
+                ? await _db.ProjectMembers.CountAsync(pm => pm.OrganizationId == orgId && pm.ProjectId == projectId.Value, ct)
+                : await _db.OrganizationMembers.CountAsync(m => m.OrganizationId == orgId && m.IsActive, ct);
             var bugs = await bugQuery.Select(b => b.Status).ToListAsync(ct);
             var sessions = await sessionQuery.CountAsync(ct);
             var runs = await runQuery.Select(r => new { r.TotalCases, r.PassedCount }).ToListAsync(ct);
