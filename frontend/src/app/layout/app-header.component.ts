@@ -5,11 +5,11 @@ import { FormsModule } from '@angular/forms';
 import { filter } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
 import { NotificationService } from '../core/services/notification.service';
+import { ThemeService } from '../core/services/theme.service';
 import {
   BreadcrumbItem,
   BreadcrumbsComponent,
   DropdownMenuComponent,
-  ThemeSwitcherComponent,
   UserAvatarComponent
 } from '../shared/ui';
 
@@ -21,7 +21,6 @@ import {
     RouterModule,
     FormsModule,
     BreadcrumbsComponent,
-    ThemeSwitcherComponent,
     DropdownMenuComponent,
     UserAvatarComponent
   ],
@@ -41,14 +40,17 @@ import {
       </div>
 
       <div class="header-right">
-        <a *ngIf="!auth.isDeveloper()" routerLink="/testing" class="btn btn-primary btn-sm">+ New Field Test</a>
-        <a *ngIf="auth.isDeveloper()" routerLink="/bugs" [queryParams]="{ assignedToMe: true }" class="btn btn-primary btn-sm">My Queue</a>
-
-        <a routerLink="/notifications" class="btn btn-secondary btn-sm inbox-btn" title="Notifications">
-          Inbox <span class="badge accent" *ngIf="notifs.unreadCount() > 0">{{ notifs.unreadCount() }}</span>
+        <a routerLink="/notifications" class="icon-btn" title="Notifications" aria-label="Notifications">
+          <svg viewBox="0 0 24 24" class="hdr-ic"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="notif-badge" *ngIf="notifs.unreadCount() > 0">{{ notifs.unreadCount() > 9 ? '9+' : notifs.unreadCount() }}</span>
         </a>
 
-        <app-theme-switcher></app-theme-switcher>
+        <button type="button" class="icon-btn" (click)="toggleTheme()"
+                [title]="theme.theme() === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
+                aria-label="Toggle theme">
+          <svg *ngIf="theme.theme() === 'dark'" viewBox="0 0 24 24" class="hdr-ic"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <svg *ngIf="theme.theme() === 'light'" viewBox="0 0 24 24" class="hdr-ic"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
 
         <app-dropdown-menu align="right">
           <span trigger style="display:inline-flex; align-items:center; gap:6px;">
@@ -76,6 +78,20 @@ import {
     .search-input { padding: 6px 56px 6px 32px; font-size: 12.5px; }
     .shortcut-tag { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
     .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .icon-btn {
+      position: relative; width: 34px; height: 34px; border-radius: 9px;
+      display: inline-grid; place-items: center;
+      background: var(--bg-surface); border: 1px solid var(--border-default);
+      color: var(--text-secondary); cursor: pointer; text-decoration: none;
+      transition: border-color .15s, color .15s, background .15s;
+    }
+    .icon-btn:hover { border-color: var(--accent-primary); color: var(--text-primary); background: var(--bg-hover); }
+    .hdr-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .notif-badge {
+      position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px;
+      border-radius: 99px; background: var(--accent-primary); color: #fff;
+      font-size: 9.5px; font-weight: 700; display: grid; place-items: center; line-height: 1;
+    }
     .menu-item {
       display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: 6px;
       border: none; background: transparent; color: var(--text-primary); font: inherit; font-size: 12.5px; cursor: pointer;
@@ -92,7 +108,12 @@ import {
 export class AppHeaderComponent {
   auth = inject(AuthService);
   notifs = inject(NotificationService);
+  theme = inject(ThemeService);
   private router = inject(Router);
+
+  toggleTheme() {
+    this.theme.setPreference(this.theme.theme() === 'dark' ? 'light' : 'dark');
+  }
 
   @Output() openMobileMenu = new EventEmitter<void>();
   @ViewChild('searchBox') searchBox?: ElementRef<HTMLInputElement>;
