@@ -2,9 +2,10 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthService, ApiResponse } from '../../core/services/auth.service';
+import { WorkspaceContextService } from '../../core/services/workspace-context.service';
 import { NotificationService } from '../../core/services/notification.service';
 import {
   DataTableComponent,
@@ -45,7 +46,7 @@ import {
     <app-loading-skeleton *ngIf="loading()" [rows]="3" [height]="90"></app-loading-skeleton>
 
     <div class="grid-cards" *ngIf="!loading() && projects().length > 0">
-      <div class="card proj-card" *ngFor="let p of projects()">
+      <div class="card proj-card clickable" *ngFor="let p of projects()" (click)="openDetails(p)">
         <div class="proj-top">
           <span class="badge accent mono">{{ p.key }}</span>
           <span class="mono muted">{{ p.openBugCount }} open</span>
@@ -55,10 +56,56 @@ import {
         <div class="proj-stats">
           <span class="badge warning">Open Bugs: {{ p.openBugCount }}</span>
           <span class="badge teal">Sessions: {{ p.sessionCount }}</span>
-          <button *ngIf="auth.isAdmin()" type="button" class="btn btn-secondary btn-sm" style="margin-left:auto;" (click)="openTeamModal(p)">Assign Team</button>
+          <button *ngIf="auth.isAdmin()" type="button" class="btn btn-secondary btn-sm" style="margin-left:auto;" (click)="$event.stopPropagation(); openTeamModal(p)">Assign Team</button>
         </div>
       </div>
     </div>
+
+    <app-modal-dialog [open]="!!detailProject()" [title]="(detailProject()?.name || '') + ' (' + (detailProject()?.key || '') + ')'" (closed)="detailProject.set(null)">
+      <div *ngIf="detailProject() as dp">
+        <div class="detail-meta">
+          <div><span class="muted">Base URL:</span> <span class="mono">{{ dp.baseUrl }}</span></div>
+          <div *ngIf="dp.description"><span class="muted">Description:</span> {{ dp.description }}</div>
+          <div class="proj-stats" style="margin-top:8px;">
+            <span class="badge warning">Open Bugs: {{ dp.openBugCount }}</span>
+            <span class="badge teal">Sessions: {{ dp.sessionCount }}</span>
+            <span class="badge accent" *ngIf="dp.createdAt">Created {{ dp.createdAt | date:'mediumDate' }}</span>
+          </div>
+        </div>
+
+        <div class="lbl" style="font-weight:700; margin-top:14px;">Environments ({{ detailEnvs().length }})</div>
+        <div *ngIf="loadingDetails()" class="muted">Loading details...</div>
+        <div class="pm-list" *ngIf="!loadingDetails() && detailEnvs().length > 0">
+          <div class="pm-row" *ngFor="let e of detailEnvs()">
+            <div>
+              <strong>{{ e.name }}</strong>
+              <div class="mono muted">{{ e.baseUrl }}</div>
+            </div>
+            <span class="badge teal">{{ e.allowBreakerTesting ? 'Testing Enabled' : 'Restricted' }}</span>
+          </div>
+        </div>
+
+        <div class="lbl" style="font-weight:700; margin-top:14px;">Assigned Team ({{ detailMembers().length }})</div>
+        <div *ngIf="!loadingDetails() && detailMembers().length === 0" class="muted">No members assigned yet.</div>
+        <div class="pm-list" *ngIf="!loadingDetails() && detailMembers().length > 0">
+          <div class="pm-row" *ngFor="let m of detailMembers()">
+            <div>
+              <strong>{{ m.fullName }}</strong>
+              <div class="muted">{{ m.email }}</div>
+            </div>
+            <span class="badge accent">{{ roleLabel(m.assignedRole) }}</span>
+          </div>
+        </div>
+
+        <div class="modal-actions" style="flex-wrap:wrap; margin-top:16px;">
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openProjectRoute(dp, '/dashboard')">Overview</button>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openProjectRoute(dp, '/bugs')">Issues</button>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openProjectRoute(dp, '/sessions')">Recordings</button>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openProjectRoute(dp, '/testing')">Input Tester</button>
+          <button *ngIf="auth.isAdmin()" type="button" class="btn btn-primary btn-sm" (click)="detailProject.set(null); openTeamModal(dp)">Manage Team</button>
+        </div>
+      </div>
+    </app-modal-dialog>
 
     <app-modal-dialog [open]="!!teamProject()" [title]="'Assign Team — ' + (teamProject()?.name || '')" (closed)="teamProject.set(null)">
       <label class="lbl">Select Organization Member</label>
@@ -108,17 +155,26 @@ import {
     .url-txt { color: var(--text-muted); font-size: 11.5px; word-break: break-all; margin-bottom: 12px; }
     .proj-stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .muted { color: var(--text-muted); font-size: 11.5px; }
+    .proj-card.clickable { cursor: pointer; transition: border-color .15s, transform .12s; }
+    .proj-card.clickable:hover { border-color: var(--accent-primary); transform: translateY(-2px); }
+    .detail-meta { padding: 10px 12px; background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: 8px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
     .pm-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; margin-top: 6px; }
     .pm-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: 8px; }
   `]
 })
 export class ProjectsComponent implements OnInit {
   private http = inject(HttpClient);
+  private router = inject(Router);
+  private ctx = inject(WorkspaceContextService);
   auth = inject(AuthService);
   private notifs = inject(NotificationService);
   projects = signal<any[]>([]);
   showForm = signal(false);
   loading = signal(false);
+  detailProject = signal<any>(null);
+  detailEnvs = signal<any[]>([]);
+  detailMembers = signal<any[]>([]);
+  loadingDetails = signal(false);
   teamProject = signal<any>(null);
   orgMembers = signal<any[]>([]);
   projectMembers = signal<any[]>([]);
@@ -148,6 +204,30 @@ export class ProjectsComponent implements OnInit {
         this.notifs.pushToast('Project Creation Failed', err?.error?.message || 'Check Name, Key (max 20 chars), and URL.', 'error');
       }
     });
+  }
+
+  openDetails(p: any) {
+    this.detailProject.set(p);
+    this.loadingDetails.set(true);
+    this.detailEnvs.set([]);
+    this.detailMembers.set([]);
+    this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/environments?projectId=${p.id}`).subscribe({
+      next: r => this.detailEnvs.set(r.data || [])
+    });
+    if (this.auth.isAdmin()) {
+      this.http.get<ApiResponse<any[]>>(`${environment.apiUrl}/projects/${p.id}/members`).subscribe({
+        next: r => { this.loadingDetails.set(false); this.detailMembers.set(r.data || []); },
+        error: () => this.loadingDetails.set(false)
+      });
+    } else {
+      this.loadingDetails.set(false);
+    }
+  }
+
+  openProjectRoute(p: any, route: string) {
+    this.ctx.selectProject(p.id);
+    this.detailProject.set(null);
+    this.router.navigate([route]);
   }
 
   openTeamModal(p: any) {
