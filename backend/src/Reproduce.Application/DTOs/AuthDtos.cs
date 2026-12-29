@@ -3,7 +3,7 @@ using Reproduce.Domain.Enums;
 
 namespace Reproduce.Application.DTOs;
 
-public record RegisterRequest(string Email, string Password, string FullName, string? OrganizationName);
+public record RegisterRequest(string Email, string Password, string FullName, string? OrganizationName, string? DateOfBirth = null, string? Location = null);
 public record LoginRequest(string Email, string Password, string? DeviceInfo = null);
 public record RefreshTokenRequest(string RefreshToken);
 public record ForgotPasswordRequest(string Email);

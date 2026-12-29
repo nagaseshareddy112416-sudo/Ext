@@ -207,6 +207,8 @@ using (var scope = app.Services.CreateScope())
             );
 
             ALTER TABLE users ADD COLUMN IF NOT EXISTS ""IsSuperAdmin"" boolean NOT NULL DEFAULT false;
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS ""DateOfBirth"" text NULL;
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS ""Location"" text NULL;
             ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""Status"" integer NOT NULL DEFAULT 2;
             ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""RejectionReason"" text NULL;
             ALTER TABLE organizations ADD COLUMN IF NOT EXISTS ""ApprovedAt"" timestamp with time zone NULL;

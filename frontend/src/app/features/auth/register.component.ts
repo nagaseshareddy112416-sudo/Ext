@@ -37,6 +37,17 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
             <label>Organization Name</label>
             <input class="input" formControlName="organizationName" placeholder="Acme Engineering">
 
+            <div class="row-2">
+              <div>
+                <label>Date of Birth</label>
+                <input class="input" type="date" formControlName="dateOfBirth">
+              </div>
+              <div>
+                <label>Location</label>
+                <input class="input" formControlName="location" placeholder="e.g. Hyderabad, India">
+              </div>
+            </div>
+
             <label>Password (min 8 chars)</label>
             <input class="input" type="password" formControlName="password" placeholder="••••••••">
 
@@ -71,6 +82,8 @@ import { ThemeSwitcherComponent } from '../../shared/ui';
     h1 { font-size: 20px; font-weight: 600; margin: 6px 0 4px; letter-spacing: -0.02em; }
     .subtitle { color: var(--text-secondary); font-size: 13px; margin: 0; }
     label { display: block; font-size: 11.5px; font-weight: 500; color: var(--text-secondary); margin: 10px 0 5px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 480px) { .row-2 { grid-template-columns: 1fr; } }
     .full { width: 100%; margin-top: 18px; padding: 9px 14px; }
     .err-box { margin-top: 12px; padding: 9px 12px; border-radius: var(--radius-xs); background: var(--status-error-soft); color: var(--status-error); font-size: 12px; border: 1px solid rgba(239, 112, 124, 0.3); }
     .foot { text-align: center; margin: 16px 0 0; font-size: 12.5px; color: var(--text-secondary); }
@@ -88,6 +101,8 @@ export class RegisterComponent {
     fullName: ['', [Validators.required, Validators.minLength(2)]],
     email: ['', [Validators.required, Validators.email]],
     organizationName: ['', Validators.required],
+    dateOfBirth: ['', Validators.required],
+    location: ['', [Validators.required, Validators.minLength(2)]],
     password: ['', [Validators.required, Validators.minLength(8)]]
   });
 
@@ -95,8 +110,8 @@ export class RegisterComponent {
     if (this.form.invalid) return;
     this.loading.set(true);
     this.error.set(null);
-    const { email, password, fullName, organizationName } = this.form.getRawValue();
-    this.auth.register(email, password, fullName, organizationName).subscribe({
+    const { email, password, fullName, organizationName, dateOfBirth, location } = this.form.getRawValue();
+    this.auth.register(email, password, fullName, organizationName, dateOfBirth, location).subscribe({
       next: () => this.router.navigate(['/dashboard']),
       error: err => {
         this.error.set(err?.error?.message || 'Registration failed.');

@@ -10,6 +10,8 @@ public class User : BaseEntity
     public string FullName { get; set; } = string.Empty;
     public string? AvatarUrl { get; set; }
     public string? JobTitle { get; set; }
+    public string? DateOfBirth { get; set; }
+    public string? Location { get; set; }
     public bool EmailVerified { get; set; }
     public string? EmailVerificationToken { get; set; }
     public DateTime? EmailVerificationExpiresAt { get; set; }

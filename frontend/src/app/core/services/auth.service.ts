@@ -102,9 +102,9 @@ export class AuthService {
     );
   }
 
-  register(email: string, password: string, fullName: string, organizationName?: string) {
+  register(email: string, password: string, fullName: string, organizationName?: string, dateOfBirth?: string, location?: string) {
     return this.http.post<ApiResponse<AuthResponse>>(`${environment.apiUrl}/auth/register`, {
-      email, password, fullName, organizationName
+      email, password, fullName, organizationName, dateOfBirth: dateOfBirth || null, location: location || null
     }).pipe(tap(res => this.persistAuth(res.data)));
   }
 

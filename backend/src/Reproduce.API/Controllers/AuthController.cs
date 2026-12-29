@@ -42,6 +42,8 @@ public class AuthController : ControllerBase
             Email = email,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password),
             FullName = req.FullName.Trim(),
+            DateOfBirth = string.IsNullOrWhiteSpace(req.DateOfBirth) ? null : req.DateOfBirth.Trim(),
+            Location = string.IsNullOrWhiteSpace(req.Location) ? null : req.Location.Trim(),
             EmailVerified = false,
             EmailVerificationToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)),
             EmailVerificationExpiresAt = DateTime.UtcNow.AddDays(2),
